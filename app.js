@@ -21,7 +21,7 @@ const searchBarContainer = document.getElementById("search-bar-container");
 const searchInput = document.getElementById("search-input");
 const clearInputBtn = document.getElementById("clear-input-btn");
 const openSearchBtn = document.getElementById("open-search-btn");
-const closeSearchBtn = document.getElementById("close-search-btn");
+const confirmSearchBtn = document.getElementById("confirm-search-btn");
 const searchHomeBtn = document.getElementById("search-home-btn");
 const navItems = document.querySelectorAll(".nav-item");
 
@@ -31,13 +31,11 @@ function updateSearchBarPosition() {
     const vv = window.visualViewport;
     const keyboardHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
     if (keyboardHeight > 50) {
-      // キーボードが開いている時はキーボードの真上に配置し、左のホームボタンを隠す（参考資料3）
+      // キーボードが開いている時はキーボードの真上に配置
       searchBarContainer.style.bottom = `${keyboardHeight + 8}px`;
-      searchHomeBtn.classList.add("hidden");
     } else {
-      // キーボードが閉じている時は画面最下部に配置し、左のホームボタンを表示する（参考資料4）
+      // キーボードが閉じている時は画面最下部に配置
       searchBarContainer.style.bottom = "";
-      searchHomeBtn.classList.remove("hidden");
     }
   }
 }
@@ -261,18 +259,13 @@ openSearchBtn.addEventListener("click", () => {
   renderList();
 });
 
-// 検索モードを閉じる
-closeSearchBtn.addEventListener("click", () => {
+// 右側のチェックボタン（入力を確定してキーボードを閉じる）
+confirmSearchBtn.addEventListener("click", () => {
   searchInput.blur();
-  searchBarContainer.classList.add("hidden");
-  bottomNav.classList.remove("hidden");
-  const activeNav = document.querySelector(".nav-item.active");
-  currentTab = activeNav ? activeNav.dataset.tab : "latest";
-  mainContent.scrollTop = 0;
-  renderList();
+  updateSearchBarPosition();
 });
 
-// 検索バー左側のホームボタン
+// 検索バー左側のホームボタン（最新の15件へ戻る）
 searchHomeBtn.addEventListener("click", () => {
   searchInput.blur();
   searchBarContainer.classList.add("hidden");
