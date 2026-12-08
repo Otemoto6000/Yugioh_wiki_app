@@ -19,11 +19,15 @@
   const headerDateEl = document.getElementById("header-update-date");
   const cardListEl = document.getElementById("card-list");
   const statusMsgEl = document.getElementById("status-message");
+
+  const floatingNavRow = document.getElementById("floating-nav-row");
+  const searchBarOverlay = document.getElementById("search-bar-overlay");
+  const searchOpenBtn = document.getElementById("search-open-btn");
+  const searchCloseBtn = document.getElementById("search-close-btn");
   const searchInputEl = document.getElementById("search-input");
   const searchClearBtn = document.getElementById("search-clear-btn");
   const tabButtons = document.querySelectorAll(".nav-tab-btn");
 
-  // 初期化
   document.addEventListener("DOMContentLoaded", async () => {
     loadStorage();
     setupEventListeners();
@@ -74,12 +78,10 @@
   async function loadCardsData() {
     showStatus("カードデータを読み込み中...");
     try {
-      // キャッシュ回避しつつ最新cards.jsonを取得
       const res = await fetch(`${CARDS_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
-      // 公式IDの降順（新しい順）にソート
       allCards = data.sort((a, b) => {
         const idA = parseInt(a.id, 10) || 0;
         const idB = parseInt(b.id, 10) || 0;
@@ -108,19 +110,39 @@
     }
   }
 
+  function openSearchBar() {
+    if (floatingNavRow) floatingNavRow.classList.add("hidden");
+    if (searchBarOverlay) searchBarOverlay.classList.remove("hidden");
+    if (searchInputEl) {
+      searchInputEl.focus();
+      if (searchInputEl.value.trim().length > 0) {
+        currentTab = "search";
+        renderCurrentView();
+      }
+    }
+  }
+
+  function closeSearchBar() {
+    if (searchInputEl) {
+      searchInputEl.value = "";
+      searchInputEl.blur();
+    }
+    updateSearchClearVisibility();
+    if (searchBarOverlay) searchBarOverlay.classList.add("hidden");
+    if (floatingNavRow) floatingNavRow.classList.remove("hidden");
+    if (currentTab === "search") {
+      currentTab = "latest";
+      updateActiveTabUI();
+      renderCurrentView();
+    }
+  }
+
   function setupEventListeners() {
     // タブ切り替え
     tabButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         const targetTab = btn.dataset.tab;
         if (!targetTab) return;
-
-        // 検索以外のタブを押したら検索欄をクリア
-        if (searchInputEl && searchInputEl.value) {
-          searchInputEl.value = "";
-          updateSearchClearVisibility();
-        }
-        if (searchInputEl) searchInputEl.blur();
 
         currentTab = targetTab;
         updateActiveTabUI();
@@ -129,6 +151,20 @@
       });
     });
 
+    // 右下の虫眼鏡ボタンで検索バーを開く
+    if (searchOpenBtn) {
+      searchOpenBtn.addEventListener("click", () => {
+        openSearchBar();
+      });
+    }
+
+    // 検索バーを閉じて元のピルバーに戻す
+    if (searchCloseBtn) {
+      searchCloseBtn.addEventListener("click", () => {
+        closeSearchBar();
+      });
+    }
+
     // 検索入力
     if (searchInputEl) {
       searchInputEl.addEventListener("input", () => {
@@ -136,10 +172,8 @@
         const q = searchInputEl.value.trim();
         if (q.length > 0) {
           currentTab = "search";
-          updateActiveTabUI();
-        } else if (currentTab === "search") {
+        } else {
           currentTab = "latest";
-          updateActiveTabUI();
         }
         renderCurrentView();
       });
@@ -151,14 +185,13 @@
       });
     }
 
-    // 検索クリアボタン
+    // 検索文字クリアボタン
     if (searchClearBtn) {
       searchClearBtn.addEventListener("click", () => {
         if (!searchInputEl) return;
         searchInputEl.value = "";
         updateSearchClearVisibility();
         currentTab = "latest";
-        updateActiveTabUI();
         renderCurrentView();
         searchInputEl.focus();
       });
@@ -184,7 +217,6 @@
     });
   }
 
-  // あいまい検索用正規化（ひらがな→カタカナ、全角英数→半角英数、記号除去）
   function normalizeQuery(str) {
     if (!str) return "";
     return str
@@ -264,11 +296,9 @@
     itemEl.className = `card-item${isExpanded ? " expanded" : ""}`;
     itemEl.dataset.id = card.id;
 
-    // 上段行（左：カード名＆ルビ、右：詳細▼ボタン＆お気に入り★ボタン）
     const mainRow = document.createElement("div");
     mainRow.className = "card-main-row";
 
-    // 左側：カード名・ルビエリア（タップでEUC-JPの遊戯王Wikiへジャンプ）
     const infoArea = document.createElement("div");
     infoArea.className = "card-info-area";
     infoArea.innerHTML = `
@@ -281,11 +311,9 @@
       openYugiohWiki(card.name);
     });
 
-    // 右側：アクションボタン群（▼ + ★）
     const actionsArea = document.createElement("div");
     actionsArea.className = "card-actions-area";
 
-    // 逆三角（▼）詳細開閉ボタン（★の左側に配置）
     const expandBtn = document.createElement("button");
     expandBtn.type = "button";
     expandBtn.className = `card-action-btn expand-btn${isExpanded ? " active" : ""}`;
@@ -293,7 +321,6 @@
     expandBtn.textContent = isExpanded ? "▲" : "▼";
     expandBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      // キーボードが開いていれば自動で閉じる
       if (document.activeElement && typeof document.activeElement.blur === "function") {
         document.activeElement.blur();
       }
@@ -314,7 +341,6 @@
       }
     });
 
-    // お気に入り★ボタン
     const favBtn = document.createElement("button");
     favBtn.type = "button";
     favBtn.className = `card-action-btn fav-btn${isFav ? " active" : ""}`;
@@ -332,7 +358,6 @@
     mainRow.appendChild(actionsArea);
     itemEl.appendChild(mainRow);
 
-    // 下段：アコーディオン詳細パネル
     const detailPanel = document.createElement("div");
     detailPanel.className = `card-detail-panel${isExpanded ? "" : " hidden"}`;
     detailPanel.innerHTML = buildDetailPanelHTML(card);
@@ -341,7 +366,6 @@
     return itemEl;
   }
 
-  // <br> や &lt;br&gt; を確実に改行コード(\n)に変換する
   function formatDetailLineBreaks(raw) {
     if (!raw) return "";
     return String(raw)
@@ -375,7 +399,6 @@
     return htmlParts.join("");
   }
 
-  // 遊戯王カードWiki（EUC-JP URLエンコード）を開く
   function openYugiohWiki(cardName) {
     const pageTitle = `《${cardName}》`;
     let encoded = "";
