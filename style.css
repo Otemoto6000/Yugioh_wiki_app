@@ -1,456 +1,295 @@
 :root {
-  --bg-color: #161b22;
-  --card-bg: #262c36;
-  --card-border: #363d49;
-  --detail-bg: #1c2128;
-  --nav-bg: rgba(34, 39, 46, 0.94);
-  --nav-active: #373e47;
-  --text-main: #f0f6fc;
-  --text-sub: #8b949e;
-  --accent-blue: #58a6ff;
-  --star-inactive: #8b949e;
-  --star-active: #e3b341;
-  --danger: #f85149;
+  --bg-primary: #121519;
+  --bg-card: #1d2228;
+  --bg-card-detail: #161a20;
+  --bg-bar: rgba(24, 28, 34, 0.94);
+  --border-color: #2c333d;
+  --text-primary: #f0f3f7;
+  --text-secondary: #98a2b0;
+  --accent-blue: #4da3ff;
+  --accent-gold: #f5b942;
+  --danger-red: #ff6b6b;
 }
 
 * {
   box-sizing: border-box;
+  margin: 0;
+  padding: 0;
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  position: fixed;
-  top: 0;
-  left: 0;
-  background-color: var(--bg-color);
-  color: var(--text-main);
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
-}
-
+html,
 body {
-  display: flex;
-  flex-direction: column;
-  padding-top: env(safe-area-inset-top);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
 }
 
 .hidden {
   display: none !important;
 }
 
-/* 上部ヘッダー */
-.top-header {
-  flex-shrink: 0;
+/* ヘッダー */
+.app-header {
+  position: sticky;
+  top: 0;
   z-index: 20;
+  background-color: var(--bg-bar);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-color);
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px;
   display: flex;
+  justify-content: flex-end;
   align-items: center;
-  justify-content: space-between;
-  height: 52px;
-  padding: 0 16px;
-  background-color: var(--bg-color);
 }
 
-.header-spacer {
-  width: 64px;
-}
-
-.top-header h1 {
-  margin: 0;
-  font-size: 17px;
+.header-update-date {
+  font-size: 1.05rem;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  text-align: center;
+  color: var(--text-primary);
+  letter-spacing: 0.03em;
 }
 
-.pill-btn {
-  width: 64px;
-  height: 34px;
-  border-radius: 17px;
-  border: 1px solid var(--card-border);
-  background-color: var(--card-bg);
-  color: var(--text-main);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.pill-btn.editing {
-  background-color: #388bfd;
-  border-color: #388bfd;
-}
-
-/* メインエリア */
+/* メインリスト領域 */
 .main-content {
-  flex: 1;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: 8px 14px calc(92px + env(safe-area-inset-bottom)) 14px;
+  padding: 12px 12px calc(env(safe-area-inset-bottom, 0px) + 132px);
+  max-width: 720px;
+  margin: 0 auto;
 }
 
 .status-message {
   text-align: center;
-  color: var(--text-sub);
-  padding: 40px 16px;
-  font-size: 14px;
+  color: var(--text-secondary);
+  padding: 48px 16px;
+  font-size: 0.95rem;
+  line-height: 1.6;
 }
 
-/* 「〇〇でWiki検索」ボタン */
-.direct-wiki-card {
-  position: relative;
-  width: 100%;
-  min-height: 56px;
-  margin-bottom: 18px;
-  padding: 14px 20px 14px 44px;
-  background-color: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 6px;
-  color: var(--text-main);
-  font-size: 16px;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-}
-
-.direct-wiki-card:active {
-  opacity: 0.8;
-}
-
-.web-ribbon {
-  position: absolute;
-  top: 7px;
-  left: -22px;
-  width: 76px;
-  background-color: #21262d;
-  color: #58a6ff;
-  font-size: 11px;
-  font-weight: 800;
-  text-align: center;
-  transform: rotate(-45deg);
-  padding: 2px 0;
-  border-bottom: 1px solid #30363d;
-}
-
-.section-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-sub);
-  margin: 0 0 8px 4px;
-}
-
-/* カードリスト */
 .card-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
+/* カードアイテム */
 .card-item {
-  display: flex;
-  flex-direction: column;
-  background-color: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 6px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
   overflow: hidden;
+  transition: border-color 0.15s ease;
 }
 
-/* 左：カード名 / 右：逆三角ボタン＋星マーク の横並び */
+.card-item.expanded {
+  border-color: #3d4856;
+}
+
 .card-main-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 60px;
-  padding: 10px 10px 10px 14px;
-  cursor: pointer;
-  transition: background-color 0.1s;
+  padding: 13px 12px 13px 15px;
+  gap: 8px;
 }
 
-.card-main-row:active {
-  background-color: #303642;
-}
-
-.card-info {
+.card-info-area {
   flex: 1;
   min-width: 0;
-  padding-right: 8px;
+  cursor: pointer;
 }
 
 .card-title {
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: 1.03rem;
+  font-weight: 700;
+  color: var(--text-primary);
   line-height: 1.35;
-  color: var(--text-main);
   word-break: break-word;
 }
 
 .card-ruby {
-  font-size: 11px;
-  color: var(--text-sub);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 右側アクション群（逆三角ボタン → お気に入り星） */
-.card-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.detail-btn {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 17px;
-  border: none;
-  background: transparent;
-  color: var(--text-sub);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: transform 0.2s, color 0.15s, background-color 0.15s;
-}
-
-.detail-btn:active {
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-.detail-btn.active {
-  color: var(--accent-blue);
-  transform: rotate(180deg);
-}
-
-.star-btn, .delete-btn {
-  background: none;
-  border: none;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.star-btn svg {
-  width: 22px;
-  height: 22px;
-  fill: var(--star-inactive);
-  transition: transform 0.15s, fill 0.15s;
-}
-
-.star-btn.active svg {
-  fill: var(--star-active);
-  transform: scale(1.1);
-}
-
-.delete-btn {
-  width: auto;
-  color: var(--danger);
-  font-size: 13px;
-  font-weight: 700;
-  background: rgba(248, 81, 73, 0.15);
-  border-radius: 6px;
-  padding: 6px 10px;
-}
-
-/* カード詳細テキストバナー */
-.card-detail-banner {
-  background-color: var(--detail-bg);
-  border-top: 1px solid var(--card-border);
-  padding: 10px 14px 12px 14px;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text-main);
-  white-space: pre-wrap;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  margin-top: 3px;
+  line-height: 1.3;
   word-break: break-word;
 }
 
-.detail-meta {
-  font-weight: 700;
-  color: #79c0ff;
-  margin-bottom: 6px;
-}
-
-.detail-stats {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #c9d1d9;
-  margin-top: 6px;
-}
-
-.detail-text {
-  color: #e6edf3;
-}
-
-.detail-loading {
-  color: var(--text-sub);
-  font-size: 12.5px;
-}
-
-/* 下部フローティングナビゲーション */
-.bottom-nav {
-  position: fixed;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  left: 14px;
-  right: 14px;
-  z-index: 30;
+/* 右側ボタン（▼ と ★） */
+.card-actions-area {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.nav-pill {
-  flex: 1;
-  min-width: 0;
-  height: 60px;
-  background-color: var(--nav-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-  padding: 4px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-}
-
-.nav-item {
-  flex: 1;
-  height: 100%;
-  border: none;
+.card-action-btn {
   background: transparent;
-  color: var(--text-sub);
-  border-radius: 26px;
+  border: none;
+  cursor: pointer;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.card-action-btn:active {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.expand-btn {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.expand-btn.active {
+  color: var(--accent-blue);
+}
+
+.fav-btn {
+  color: #555e6b;
+  font-size: 1.3rem;
+}
+
+.fav-btn.active {
+  color: var(--accent-gold);
+}
+
+/* アコーディオン詳細パネル */
+.card-detail-panel {
+  background-color: var(--bg-card-detail);
+  border-top: 1px solid var(--border-color);
+  padding: 12px 15px 14px;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: #e2e8f0;
+}
+
+.card-detail-meta {
+  font-weight: 700;
+  color: var(--accent-blue);
+  margin-bottom: 6px;
+  word-break: break-word;
+}
+
+.card-detail-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-primary);
+}
+
+.card-detail-stats {
+  margin-top: 8px;
+  font-weight: 700;
+  color: #cbd5e1;
+  letter-spacing: 0.02em;
+}
+
+.card-detail-empty {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+/* 下部固定ナビ＆検索バー */
+.bottom-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background-color: var(--bg-bar);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border-color);
+  padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+}
+
+.bottom-dock-inner {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 3列対称ナビゲーション */
+.nav-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.nav-tab-btn {
+  background-color: #1c2128;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  padding: 7px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  font-size: 10px;
+  gap: 2px;
+  cursor: pointer;
+  font-size: 0.72rem;
   font-weight: 600;
-  cursor: pointer;
 }
 
-.nav-item.active {
-  background-color: var(--nav-active);
-  color: var(--text-main);
+.nav-tab-btn .tab-icon {
+  font-size: 1rem;
+  line-height: 1.1;
 }
 
-.search-fab {
-  width: 60px;
-  height: 60px;
-  border-radius: 30px;
-  background-color: var(--nav-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--text-main);
+.nav-tab-btn.active {
+  background-color: #232d3b;
+  border-color: var(--accent-blue);
+  color: var(--text-primary);
+}
+
+/* 検索バー */
+.search-bar-wrap {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  cursor: pointer;
-  flex-shrink: 0;
 }
 
-/* 検索入力バー */
-.search-bar-container {
-  position: fixed;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  left: 0;
-  right: 0;
+.search-input {
   width: 100%;
-  padding: 0 14px;
-  z-index: 40;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 48px;
-  align-items: center;
-  gap: 8px;
-  transition: bottom 0.08s ease-out;
-}
-
-.search-input-wrapper {
-  width: 100%;
-  min-width: 0;
-  height: 48px;
-  background-color: #21262d;
-  border: 1px solid #484f58;
-  border-radius: 24px;
-  display: flex;
-  align-items: center;
-  padding: 0 10px 0 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-}
-
-.search-icon {
-  color: var(--text-sub);
-  margin-right: 6px;
-  flex-shrink: 0;
-}
-
-#search-input {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  background: transparent;
-  border: none;
-  color: var(--text-main);
-  font-size: 16px;
+  height: 40px;
+  background-color: #1c2128;
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  padding: 0 38px 0 16px;
+  color: var(--text-primary);
+  font-size: 16px; /* iOS自動ズーム防止 */
   outline: none;
 }
 
-.clear-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 11px;
+.search-input:focus {
+  border-color: var(--accent-blue);
+}
+
+.search-input::placeholder {
+  color: var(--text-secondary);
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
   border: none;
-  background-color: #6e7681;
-  color: #161b22;
-  font-size: 14px;
-  font-weight: bold;
+  background-color: #323a46;
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  margin-left: 4px;
-  flex-shrink: 0;
-}
-
-.circle-nav-btn {
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border-radius: 24px;
-  background-color: #21262d;
-  border: 1px solid #484f58;
-  color: var(--text-main);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  cursor: pointer;
-}
-
-.circle-nav-btn:active {
-  background-color: #303642;
-}
-
-.confirm-btn {
-  color: #58a6ff;
 }
