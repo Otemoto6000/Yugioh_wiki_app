@@ -20,6 +20,7 @@
   const cardListEl = document.getElementById("card-list");
   const statusMsgEl = document.getElementById("status-message");
 
+  const floatingNavContainer = document.querySelector(".floating-nav-container");
   const floatingNavRow = document.getElementById("floating-nav-row");
   const searchBarOverlay = document.getElementById("search-bar-overlay");
   const searchOpenBtn = document.getElementById("search-open-btn");
@@ -31,8 +32,42 @@
   document.addEventListener("DOMContentLoaded", async () => {
     loadStorage();
     setupEventListeners();
+    setupViewportPinning();
     await loadCardsData();
   });
+
+  // iOS Safari / PWA でキーボード表示中も検索バーをキーボード直上に完全固定する
+  function updateFloatingBarPosition() {
+    if (!floatingNavContainer) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    // 検索バーが開いていないときはCSSのデフォルト（bottom: safe-area）に任せる
+    const isSearchOpen = searchBarOverlay && !searchBarOverlay.classList.contains("hidden");
+    if (!isSearchOpen) {
+      floatingNavContainer.style.bottom = "";
+      return;
+    }
+
+    // レイアウトビューポートの高さと、現在見えている領域（キーボードの上端）の差分を計算
+    const layoutHeight = document.documentElement.clientHeight || window.innerHeight;
+    const keyboardHeight = Math.max(0, layoutHeight - (vv.height + vv.offsetTop));
+
+    if (keyboardHeight > 50) {
+      // キーボードが開いている間は、キーボードのすぐ上（+8px余白）にピタッと固定
+      floatingNavContainer.style.bottom = `${Math.round(keyboardHeight + 8)}px`;
+    } else {
+      // キーボードが閉じているときは通常の画面下部位置に戻す
+      floatingNavContainer.style.bottom = "";
+    }
+  }
+
+  function setupViewportPinning() {
+    if (!window.visualViewport) return;
+    window.visualViewport.addEventListener("resize", updateFloatingBarPosition);
+    window.visualViewport.addEventListener("scroll", updateFloatingBarPosition);
+    window.addEventListener("scroll", updateFloatingBarPosition, { passive: true });
+  }
 
   function loadStorage() {
     try {
@@ -92,7 +127,6 @@
       let latestDate = "";
       for (const c of allCards) {
         c.id = String(c.id);
-        // 検索高速化のため正規化済み文字列を事前キャッシュ
         c._normName = normalizeQuery(c.name);
         c._normRuby = normalizeQuery(c.ruby);
         c._normText = normalizeQuery(c.text);
@@ -126,6 +160,9 @@
         renderCurrentView();
       }
     }
+    requestAnimationFrame(updateFloatingBarPosition);
+    setTimeout(updateFloatingBarPosition, 100);
+    setTimeout(updateFloatingBarPosition, 300);
   }
 
   function closeSearchBar() {
@@ -136,6 +173,9 @@
     updateSearchClearVisibility();
     if (searchBarOverlay) searchBarOverlay.classList.add("hidden");
     if (floatingNavRow) floatingNavRow.classList.remove("hidden");
+    if (floatingNavContainer) {
+      floatingNavContainer.style.bottom = "";
+    }
     if (currentTab === "search") {
       currentTab = "latest";
       updateActiveTabUI();
@@ -173,6 +213,16 @@
 
     // 検索入力
     if (searchInputEl) {
+      searchInputEl.addEventListener("focus", () => {
+        requestAnimationFrame(updateFloatingBarPosition);
+        setTimeout(updateFloatingBarPosition, 120);
+        setTimeout(updateFloatingBarPosition, 300);
+      });
+
+      searchInputEl.addEventListener("blur", () => {
+        setTimeout(updateFloatingBarPosition, 100);
+      });
+
       searchInputEl.addEventListener("input", () => {
         updateSearchClearVisibility();
         const q = searchInputEl.value.trim();
@@ -182,6 +232,8 @@
           currentTab = "latest";
         }
         renderCurrentView();
+        // DOM書き換え直後にiOSがスクロール/位置を再計算するのを即座に補正
+        requestAnimationFrame(updateFloatingBarPosition);
       });
 
       searchInputEl.addEventListener("keydown", (e) => {
@@ -200,6 +252,7 @@
         currentTab = "latest";
         renderCurrentView();
         searchInputEl.focus();
+        requestAnimationFrame(updateFloatingBarPosition);
       });
     }
   }
@@ -236,7 +289,6 @@
     const normQ = normalizeQuery(query);
     if (!normQ) return [];
 
-    // スペース区切りのAND検索にも対応（例: "アルバス 融合"）
     const rawTokens = query.trim().split(/\s+/).filter(Boolean);
     const normTokens = rawTokens.map(normalizeQuery).filter(Boolean);
     if (normTokens.length === 0) return [];
@@ -253,7 +305,6 @@
       const nRuby = card._normRuby || "";
       const nText = card._normText || "";
 
-      // 全キーワードが「カード名・ルビ・効果テキスト」のいずれかに含まれているか判定
       const allMatched = normTokens.every(
         (tk) => nName.includes(tk) || nRuby.includes(tk) || nText.includes(tk)
       );
@@ -264,7 +315,6 @@
       } else if (normTokens.every((tk) => nName.includes(tk) || nRuby.includes(tk))) {
         namePartialMatches.push(card);
       } else if (normTokens.length === 1 && card._rawTextLower && card._rawTextLower.includes(exactBracketTerm)) {
-        // テキスト内に「アルバスの落胤」のようにカギカッコ付きで明記されているカードを優先
         textQuotedMatches.push(card);
       } else {
         textPartialMatches.push(card);
