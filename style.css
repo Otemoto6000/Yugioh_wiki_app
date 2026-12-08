@@ -16,7 +16,6 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 画面全体のページスクロールを完全にロックして固定バーのズレを防ぐ */
 html, body {
   margin: 0;
   padding: 0;
@@ -81,7 +80,7 @@ body {
   border-color: #388bfd;
 }
 
-/* メインエリア（この箱の中だけが縦スクロールする） */
+/* メインエリア */
 .main-content {
   flex: 1;
   overflow-y: auto;
@@ -239,6 +238,7 @@ body {
 
 .nav-pill {
   flex: 1;
+  min-width: 0;
   height: 60px;
   background-color: var(--nav-bg);
   backdrop-filter: blur(16px);
@@ -291,12 +291,13 @@ body {
   flex-shrink: 0;
 }
 
-/* 検索入力バー（画面最下部に固定＋キーボード連動） */
+/* 検索入力バー（3要素が画面幅にピッタリ収まる設計） */
 .search-bar-container {
   position: fixed;
   bottom: calc(12px + env(safe-area-inset-bottom));
   left: 12px;
   right: 12px;
+  width: calc(100% - 24px);
   z-index: 40;
   display: flex;
   align-items: center;
@@ -306,30 +307,32 @@ body {
 
 .search-input-wrapper {
   flex: 1;
-  height: 50px;
+  min-width: 0; /* ここが重要！入力欄が右ボタンを押し出すのを防ぐ */
+  height: 48px;
   background-color: #21262d;
   border: 1px solid #484f58;
-  border-radius: 25px;
+  border-radius: 24px;
   display: flex;
   align-items: center;
-  padding: 0 12px 0 14px;
+  padding: 0 10px 0 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
 .search-icon {
   color: var(--text-sub);
-  margin-right: 8px;
+  margin-right: 6px;
   flex-shrink: 0;
 }
 
 #search-input {
   flex: 1;
+  width: 100%;
+  min-width: 0; /* iOS Safariのデフォルト最小幅を解除 */
   background: transparent;
   border: none;
   color: var(--text-main);
   font-size: 16px;
   outline: none;
-  min-width: 0;
 }
 
 .clear-btn {
@@ -345,21 +348,29 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  margin-left: 6px;
+  margin-left: 4px;
+  flex-shrink: 0;
 }
 
 .circle-nav-btn {
-  width: 50px;
-  height: 50px;
-  border-radius: 25px;
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
   background-color: #21262d;
   border: 1px solid #484f58;
   color: var(--text-main);
-  font-size: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.circle-nav-btn:active {
+  background-color: #303642;
+}
+
+.confirm-btn {
+  color: #58a6ff;
 }
