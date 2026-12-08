@@ -10,7 +10,7 @@
   <title>遊戯王Wikiリーダー</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=13" />
+  <link rel="stylesheet" href="./style.css?v=15" />
 </head>
 <body>
   <header class="app-header">
@@ -27,7 +27,12 @@
     <!-- 検索バー（虫眼鏡タップ時に展開） -->
     <div id="search-bar-overlay" class="search-bar-overlay hidden">
       <div class="search-pill-box">
-        <span class="search-pill-icon">🔍</span>
+        <span class="search-pill-icon" aria-hidden="true">
+          <svg class="search-pill-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+          </svg>
+        </span>
         <input
           type="search"
           id="search-input"
@@ -77,6 +82,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/encoding-japanese@2.2.0/encoding.min.js"></script>
-  <script src="./app.js?v=13"></script>
+  <script src="./app.js?v=15"></script>
 </body>
 </html>
