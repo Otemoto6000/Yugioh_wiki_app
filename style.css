@@ -396,3 +396,12 @@ body {
   justify-content: center;
   flex-shrink: 0;
 }
+
+/* 検索結果が0件のときもビューポート高さを維持し、iOSキーボード表示時のレイアウト崩れを防ぐ */
+.main-content {
+  min-height: 100dvh;
+}
+
+.floating-nav-container {
+  will-change: bottom;
+}
