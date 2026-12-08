@@ -25,7 +25,6 @@ MAX_WORKERS = 8
 
 JST = timezone(timedelta(hours=9))
 
-# 公式DBのリンクマーカー番号（1〜9、5は中央欠番）と時計回り順序（←から時計回り）
 LINK_DIR_MAP = {
     "4": "←",
     "7": "↖",
@@ -71,7 +70,6 @@ def load_existing_cards():
 
 
 def clean_text_with_newlines(raw_html):
-    """<br>や&lt;br&gt;をすべて改行コードに変換し、不要なHTMLタグを除去する"""
     text = html.unescape(raw_html)
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
     text = re.sub(r"<[^>]+>", "", text)
@@ -81,11 +79,11 @@ def clean_text_with_newlines(raw_html):
 
 
 class CardDetailHTMLParser(HTMLParser):
-    """公式DBの詳細ページHTMLを階層構造ごと正確に解析するパーサー"""
+    """公式DBの詳細ページHTMLから全項目（item_box / item_box_text / リンクマーカー）を漏れなく抽出"""
     def __init__(self):
         super().__init__()
         self.div_stack = []
-        self.current_box_type = None  # "item_box" or "item_box_text"
+        self.current_box_type = None
         self.box_depth = 0
 
         self.in_title = False
@@ -96,7 +94,7 @@ class CardDetailHTMLParser(HTMLParser):
         self.value_depth = 0
         self.value_buf = []
 
-        self.body_buf = []
+        self.box_all_buf = []
         self.items = {}
         self.text_boxes = []
         self.link_markers = set()
@@ -114,11 +112,12 @@ class CardDetailHTMLParser(HTMLParser):
                     self.box_depth = len(self.div_stack)
                     self.title_buf = []
                     self.value_buf = []
+                    self.box_all_buf = []
                 elif "item_box_text" in classes:
                     self.current_box_type = "item_box_text"
                     self.box_depth = len(self.div_stack)
                     self.title_buf = []
-                    self.body_buf = []
+                    self.box_all_buf = []
             else:
                 if "item_box_title" in classes or "text_title" in classes:
                     self.in_title = True
@@ -130,14 +129,15 @@ class CardDetailHTMLParser(HTMLParser):
         elif tag == "br":
             if self.in_value:
                 self.value_buf.append("\n")
-            elif self.current_box_type == "item_box_text" and not self.in_title:
-                self.body_buf.append("\n")
+            if self.current_box_type is not None and not self.in_title:
+                self.box_all_buf.append("\n")
 
-        # リンクマーカー画像の検出（link_marker_1〜9 等）
-        if "link_marker" in cls_str or (tag == "img" and "link_marker" in attr_dict.get("src", "")):
-            m = re.search(r"link_marker[_-]?(\d)", cls_str + " " + attr_dict.get("src", ""))
-            if m and m.group(1) in LINK_DIR_MAP:
-                self.link_markers.add(LINK_DIR_MAP[m.group(1)])
+        # リンクマーカー検出（link_marker_1〜9 / link_marker1〜9 / img src）
+        target_str = cls_str + " " + attr_dict.get("src", "")
+        if "link_marker" in target_str:
+            for m in re.finditer(r"link_marker[_-]?(\d)", target_str):
+                if m.group(1) in LINK_DIR_MAP:
+                    self.link_markers.add(LINK_DIR_MAP[m.group(1)])
 
     def handle_endtag(self, tag):
         if tag == "div" and self.div_stack:
@@ -150,11 +150,13 @@ class CardDetailHTMLParser(HTMLParser):
             if self.current_box_type is not None and depth == self.box_depth:
                 title_str = re.sub(r"\s+", " ", "".join(self.title_buf)).strip()
                 if self.current_box_type == "item_box":
-                    val_str = clean_text_with_newlines("".join(self.value_buf))
-                    if title_str:
+                    # item_box_value があればそれを優先、なければタイトル以外のテキスト全体を採用
+                    raw_val = "".join(self.value_buf) if self.value_buf else "".join(self.box_all_buf)
+                    val_str = clean_text_with_newlines(raw_val)
+                    if title_str and val_str:
                         self.items[title_str] = val_str
                 elif self.current_box_type == "item_box_text":
-                    body_str = clean_text_with_newlines("".join(self.body_buf))
+                    body_str = clean_text_with_newlines("".join(self.box_all_buf))
                     self.text_boxes.append((title_str, body_str))
 
                 self.current_box_type = None
@@ -165,16 +167,15 @@ class CardDetailHTMLParser(HTMLParser):
     def handle_data(self, data):
         if self.in_title:
             self.title_buf.append(data)
-        elif self.in_value:
-            self.value_buf.append(data)
-        elif self.current_box_type == "item_box_text" and not self.in_title:
-            self.body_buf.append(data)
+        else:
+            if self.in_value:
+                self.value_buf.append(data)
+            if self.current_box_type is not None:
+                self.box_all_buf.append(data)
 
 
 def fetch_all_card_basics():
-    """公式DBの検索一覧から全カードのID・カード名・ふりがなを取得する"""
     opener = create_opener()
-
     try:
         http_get_text(opener, BASE_URL, params={"request_locale": "ja"}, timeout=30)
     except Exception as e:
@@ -237,7 +238,6 @@ def fetch_all_card_basics():
 
 
 def parse_detail_html(html_text):
-    """公式DBの個別カードHTMLからご指定フォーマット通りの meta / text / stats を生成する"""
     parser = CardDetailHTMLParser()
     parser.feed(html_text)
 
@@ -258,14 +258,14 @@ def parse_detail_html(html_text):
     if "ペンデュラムスケール" in items:
         scale_num = re.sub(r"[^0-9]", "", items["ペンデュラムスケール"]) or items["ペンデュラムスケール"]
 
-    # 魔法・罠カード判定
+    # 魔法・罠カード判定（「効果」項目のみあり、「属性」「種族」がない場合）
     if "効果" in items and "属性" not in items and "種族" not in items:
         meta_header = f"【{items['効果']}】"
     # モンスターカード判定
     elif "属性" in items or "種族" in items:
         parts = []
 
-        # 1. レベル / ランク / リンク数（例: 8 や 4）
+        # 1. レベル / ランク / リンク数
         link_val = ""
         if "レベル" in items:
             parts.append(re.sub(r"[^0-9]", "", items["レベル"]) or items["レベル"])
@@ -275,11 +275,11 @@ def parse_detail_html(html_text):
             link_val = re.sub(r"[^0-9]", "", items["リンク"]) or items["リンク"]
             parts.append(link_val)
 
-        # 2. 属性（例: 光）
+        # 2. 属性（例: 光属性 -> 光）
         if "属性" in items:
             parts.append(re.sub(r"属性$", "", items["属性"]))
 
-        # 3. 種族・カード種類（例: ドラゴン族 / 融合 / ペンデュラム / リンク（←↑→↓） / 効果）
+        # 3. 種族・カード種類（例: ドラゴン族／融合／効果 -> ドラゴン族/融合/効果）
         if "種族" in items:
             species_parts = [s.strip() for s in re.split(r"[／/]", items["種族"]) if s.strip()]
             ordered_arrows = "".join([d for d in CLOCKWISE_DIRS if d in parser.link_markers])
@@ -384,7 +384,7 @@ def main():
     merged_cards.sort(key=lambda x: int(x["id"]) if str(x["id"]).isdigit() else 0, reverse=True)
     print(f"全カード数: {len(merged_cards)}件 / 今回新規追加: {new_count}件")
 
-    # metaが空（前回の不完全データ）またはテキスト未取得のカードをピックアップ
+    # meta（カード種別・ステータス行）が空、またはテキスト未取得のカードをすべて対象にする
     targets = [c for c in merged_cards if not c.get("meta") or "<br" in c.get("text", "").lower()]
     print(f"詳細フォーマット取得・再取得の残り枚数: {len(targets)}件")
 
