@@ -2,7 +2,7 @@
   --bg-color: #161b22;
   --card-bg: #262c36;
   --card-border: #363d49;
-  --nav-bg: rgba(34, 39, 46, 0.92);
+  --nav-bg: rgba(34, 39, 46, 0.94);
   --nav-active: #373e47;
   --text-main: #f0f6fc;
   --text-sub: #8b949e;
@@ -16,15 +16,25 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-body {
+/* 画面全体のページスクロールを完全にロックして固定バーのズレを防ぐ */
+html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: fixed;
+  top: 0;
+  left: 0;
   background-color: var(--bg-color);
   color: var(--text-main);
   font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
-  overscroll-behavior-y: none;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
   padding-top: env(safe-area-inset-top);
-  padding-bottom: calc(95px + env(safe-area-inset-bottom));
 }
 
 .hidden {
@@ -33,17 +43,14 @@ body {
 
 /* 上部ヘッダー */
 .top-header {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 54px;
+  height: 52px;
   padding: 0 16px;
-  background-color: rgba(22, 27, 34, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: var(--bg-color);
 }
 
 .header-spacer {
@@ -74,9 +81,12 @@ body {
   border-color: #388bfd;
 }
 
-/* メインエリア */
+/* メインエリア（この箱の中だけが縦スクロールする） */
 .main-content {
-  padding: 8px 12px;
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 12px calc(92px + env(safe-area-inset-bottom)) 12px;
 }
 
 .status-message {
@@ -218,7 +228,7 @@ body {
 /* 下部フローティングナビゲーション */
 .bottom-nav {
   position: fixed;
-  bottom: calc(14px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   left: 14px;
   right: 14px;
   z-index: 30;
@@ -229,12 +239,12 @@ body {
 
 .nav-pill {
   flex: 1;
-  height: 62px;
+  height: 60px;
   background-color: var(--nav-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 31px;
+  border-radius: 30px;
   display: flex;
   align-items: center;
   justify-content: space-around;
@@ -248,7 +258,7 @@ body {
   border: none;
   background: transparent;
   color: var(--text-sub);
-  border-radius: 27px;
+  border-radius: 26px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -265,9 +275,9 @@ body {
 }
 
 .search-fab {
-  width: 62px;
-  height: 62px;
-  border-radius: 31px;
+  width: 60px;
+  height: 60px;
+  border-radius: 30px;
   background-color: var(--nav-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -281,16 +291,17 @@ body {
   flex-shrink: 0;
 }
 
-/* 検索入力バー */
+/* 検索入力バー（画面最下部に固定＋キーボード連動） */
 .search-bar-container {
   position: fixed;
-  bottom: calc(14px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   left: 12px;
   right: 12px;
   z-index: 40;
   display: flex;
   align-items: center;
   gap: 8px;
+  transition: bottom 0.08s ease-out;
 }
 
 .search-input-wrapper {
@@ -316,7 +327,7 @@ body {
   background: transparent;
   border: none;
   color: var(--text-main);
-  font-size: 16px; /* 16px以上にするとiOSで自動ズームしない */
+  font-size: 16px;
   outline: none;
   min-width: 0;
 }
@@ -337,7 +348,7 @@ body {
   margin-left: 6px;
 }
 
-.close-search-btn {
+.circle-nav-btn {
   width: 50px;
   height: 50px;
   border-radius: 25px;
