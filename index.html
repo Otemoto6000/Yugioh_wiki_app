@@ -10,7 +10,7 @@
   <title>遊戯王Wikiリーダー</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./style.css?v=12" />
+  <link rel="stylesheet" href="./style.css?v=13" />
 </head>
 <body>
   <header class="app-header">
@@ -22,24 +22,12 @@
     <div id="card-list" class="card-list"></div>
   </main>
 
-  <footer class="bottom-dock">
-    <div class="bottom-dock-inner">
-      <nav class="nav-tabs" aria-label="表示切替">
-        <button type="button" class="nav-tab-btn active" data-tab="latest">
-          <span class="tab-icon">🏠</span>
-          <span>最新の15件</span>
-        </button>
-        <button type="button" class="nav-tab-btn" data-tab="history">
-          <span class="tab-icon">🔖</span>
-          <span>履歴</span>
-        </button>
-        <button type="button" class="nav-tab-btn" data-tab="favorites">
-          <span class="tab-icon">★</span>
-          <span>お気に入り</span>
-        </button>
-      </nav>
-
-      <div class="search-bar-wrap">
+  <!-- 下部フローティングナビ＆検索オーバーレイ（元のピル型＋丸型検索ボタンデザイン） -->
+  <div class="bottom-floating-wrap">
+    <!-- 検索バー（虫眼鏡タップ時に展開） -->
+    <div id="search-bar-overlay" class="search-bar-overlay hidden">
+      <div class="search-pill-box">
+        <span class="search-pill-icon">🔍</span>
         <input
           type="search"
           id="search-input"
@@ -52,10 +40,43 @@
         />
         <button type="button" id="search-clear-btn" class="search-clear-btn hidden" aria-label="検索をクリア">✕</button>
       </div>
+      <button type="button" id="search-close-btn" class="search-close-circle" aria-label="検索を閉じる">✕</button>
     </div>
-  </footer>
+
+    <!-- 通常時のピル型3タブ＋独立丸型検索ボタン -->
+    <div id="floating-nav-row" class="floating-nav-row">
+      <nav class="floating-nav-pill" aria-label="表示切替">
+        <button type="button" class="nav-tab-btn active" data-tab="latest">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+          </svg>
+          <span>最新の15件</span>
+        </button>
+        <button type="button" class="nav-tab-btn" data-tab="history">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/>
+          </svg>
+          <span>履歴</span>
+        </button>
+        <button type="button" class="nav-tab-btn" data-tab="favorites">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="12" cy="12" r="9" fill="currentColor" opacity="0.25"/>
+            <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+          </svg>
+          <span>お気に入り</span>
+        </button>
+      </nav>
+
+      <button type="button" id="search-open-btn" class="search-circle-btn" aria-label="検索を開く">
+        <svg class="search-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/encoding-japanese@2.2.0/encoding.min.js"></script>
-  <script src="./app.js?v=12"></script>
+  <script src="./app.js?v=13"></script>
 </body>
 </html>
