@@ -375,6 +375,73 @@
       .trim();
   }
 
+  // カード種別の判定
+  function detectFrameType(meta) {
+    if (!meta) return "effect";
+    if (meta.includes("魔法")) return "spell";
+    if (meta.includes("罠")) return "trap";
+    if (meta.includes("リンク")) return "link";
+    if (meta.includes("エクシーズ")) return "xyz";
+    if (meta.includes("シンクロ")) return "synchro";
+    if (meta.includes("融合")) return "fusion";
+    if (meta.includes("儀式")) return "ritual";
+    if (meta.includes("通常") && !meta.includes("効果")) return "normal";
+    return "effect";
+  }
+
+  // 上部メタ行（【...】）を色分けHTMLに変換（属性色は優先上書き、Pモンスターはグラデーション）
+  function formatColoredMetaHtml(meta) {
+    if (!meta) return "";
+    const frameType = detectFrameType(meta);
+    const isPendulum = meta.includes("ペンデュラム");
+
+    if (frameType === "spell" || frameType === "trap") {
+      return `<span class="frame-${frameType}">${escapeHtml(meta)}</span>`;
+    }
+
+    const attrClassMap = {
+      "光": "attr-light",
+      "闇": "attr-dark",
+      "炎": "attr-fire",
+      "水": "attr-water",
+      "風": "attr-wind",
+      "地": "attr-earth",
+      "神": "attr-divine",
+    };
+
+    let innerHtml = escapeHtml(meta);
+    innerHtml = innerHtml.replace(/([【/])(光|闇|炎|水|風|地|神)(?=[/】])/g, (_, sep, attr) => {
+      const cls = attrClassMap[attr] || "";
+      return `${sep}<span class="attr-badge ${cls}">${attr}</span>`;
+    });
+
+    if (isPendulum) {
+      const baseType = frameType === "link" ? "effect" : frameType;
+      return `<span class="pendulum-grad pendulum-${baseType}">${innerHtml}</span>`;
+    }
+    return `<span class="frame-${frameType}">${innerHtml}</span>`;
+  }
+
+  // 本文テキスト（P効果見出し・モンスター効果見出しの色分け）をHTMLに変換
+  function formatColoredCardTextHtml(text, meta) {
+    if (!text) return "";
+    const frameType = detectFrameType(meta);
+    const escaped = escapeHtml(text);
+
+    return escaped
+      .split("\n")
+      .map((line) => {
+        if (/^【スケール\d+\/P効果】$|^【P効果】$/.test(line)) {
+          return `<span class="p-effect-header">${line}</span>`;
+        }
+        if (line === "【モンスター効果】") {
+          return `<span class="m-effect-header frame-${frameType}">${line}</span>`;
+        }
+        return line;
+      })
+      .join("\n");
+  }
+
   function buildDetailPanelHTML(card) {
     const metaText = formatDetailLineBreaks(card.meta);
     const bodyText = formatDetailLineBreaks(card.text);
@@ -383,10 +450,10 @@
     let htmlParts = [];
 
     if (metaText) {
-      htmlParts.push(`<div class="card-detail-meta">${escapeHtml(metaText)}</div>`);
+      htmlParts.push(`<div class="card-detail-meta">${formatColoredMetaHtml(metaText)}</div>`);
     }
     if (bodyText) {
-      htmlParts.push(`<div class="card-detail-body">${escapeHtml(bodyText)}</div>`);
+      htmlParts.push(`<div class="card-detail-body">${formatColoredCardTextHtml(bodyText, metaText)}</div>`);
     }
     if (statsText) {
       htmlParts.push(`<div class="card-detail-stats">${escapeHtml(statsText)}</div>`);
@@ -430,6 +497,7 @@
   }
 
   function escapeHtml(str) {
+    if (!str) return "";
     return String(str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
