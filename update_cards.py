@@ -32,6 +32,18 @@ LINK_DIR_MAP = {
 }
 CLOCKWISE_DIRS = ["←", "↖", "↑", "↗", "→", "↘", "↓", "↙"]
 
+SPELL_TRAP_NORMALIZE = {
+    "魔法通常": "通常魔法",
+    "魔法速攻": "速攻魔法",
+    "魔法永続": "永続魔法",
+    "魔法装備": "装備魔法",
+    "魔法フィールド": "フィールド魔法",
+    "魔法儀式": "儀式魔法",
+    "罠通常": "通常罠",
+    "罠永続": "永続罠",
+    "罠カウンター": "カウンター罠",
+}
+
 
 def log(msg):
     print(msg, flush=True)
@@ -69,7 +81,6 @@ def load_existing_cards():
 
 
 def clean_html_block(raw_html):
-    """<br>を改行に保ったままHTMLタグを除去し、各行の余分な空白を整理する"""
     if not raw_html:
         return ""
     text = html.unescape(raw_html)
@@ -80,10 +91,13 @@ def clean_html_block(raw_html):
     return "\n".join([line for line in lines if line])
 
 
-def extract_by_class_until_next_box(row_html, class_name):
-    """指定クラスの開始タグから、次の主要ボックス（box_card_ / card_info_ / atk_power / def_power / dd / div）の手前までを安全に抜く"""
-    pattern = rf'<([a-z0-9]+)\b[^>]*class="[^"]*\b{re.escape(class_name)}\b[^"]*"[^>]*>(.*?)(?=<(?:div|dd)\b[^>]*class="[^"]*\b(?:box_card_|card_info_|atk_power|def_power|lr_icon)|</dd>|</div>)'
-    m = re.search(pattern, row_html, flags=re.DOTALL | re.IGNORECASE)
+def extract_leaf_span(row_html, class_name):
+    """指定クラスの開始タグから、その直後の閉じタグ（</span> または </dd>）までだけをピンポイントで抜く"""
+    m = re.search(
+        rf'<(span|dd|p)\b[^>]*class="[^"]*\b{re.escape(class_name)}\b[^"]*"[^>]*>(.*?)</\1>',
+        row_html,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
     if not m:
         return ""
     return clean_html_block(m.group(2))
@@ -95,10 +109,14 @@ def parse_single_row_block(row_html):
         return None
     cid = cid_m.group(1)
 
-    name = re.sub(r"\s+", " ", extract_by_class_until_next_box(row_html, "card_name")).strip()
-    ruby = re.sub(r"\s+", " ", extract_by_class_until_next_box(row_html, "card_ruby")).strip()
+    name = re.sub(r"\s+", " ", extract_leaf_span(row_html, "card_name")).strip()
+    ruby = re.sub(r"\s+", " ", extract_leaf_span(row_html, "card_ruby")).strip()
     if not name:
         return None
+
+    # 万が一ルビ末尾にカード名が混入していたら除去
+    if ruby.endswith(name) and ruby != name:
+        ruby = ruby[: -len(name)].strip()
 
     # リンクマーカー検出（link_marker_1〜9 等）
     link_markers = set()
@@ -106,48 +124,68 @@ def parse_single_row_block(row_html):
         if m.group(1) in LINK_DIR_MAP:
             link_markers.add(LINK_DIR_MAP[m.group(1)])
 
-    # 各パーツを独立抽出（互いに飲み込まれない構造）
-    attr_raw = extract_by_class_until_next_box(row_html, "box_card_attribute")
-    level_raw = extract_by_class_until_next_box(row_html, "box_card_level_rank")
-    link_raw = extract_by_class_until_next_box(row_html, "box_card_linkmarker")
-    species_raw = extract_by_class_until_next_box(row_html, "card_info_species_and_other_item")
-    effect_type_raw = extract_by_class_until_next_box(row_html, "box_card_effect")
-    atk_raw = extract_by_class_until_next_box(row_html, "atk_power")
-    def_raw = extract_by_class_until_next_box(row_html, "def_power")
-    scale_raw = extract_by_class_until_next_box(row_html, "box_card_pen_scale")
+    # 各要素を自分の閉じタグまでで独立抽出
+    attr_raw = extract_leaf_span(row_html, "box_card_attribute")
+    level_raw = extract_leaf_span(row_html, "box_card_level_rank")
+    link_raw = extract_leaf_span(row_html, "box_card_linkmarker")
+    species_raw = extract_leaf_span(row_html, "card_info_species_and_other_item")
+    effect_type_raw = extract_leaf_span(row_html, "box_card_effect")
+    atk_raw = extract_leaf_span(row_html, "atk_power")
+    def_raw = extract_leaf_span(row_html, "def_power")
+    scale_raw = extract_leaf_span(row_html, "box_card_pen_scale")
 
-    # ペンデュラム効果（box_card_pen_effect から box_card_text の手前まで）
+    # ペンデュラム効果（box_card_pen_effect）
     pen_m = re.search(
-        r'class="[^"]*\bbox_card_pen_effect\b[^"]*"[^>]*>(.*?)(?=<(?:div|dd)\b[^>]*class="[^"]*\bbox_card_text\b|</dd>|</div>)',
+        r'<(div|dd)\b[^>]*class="[^"]*\bbox_card_pen_effect\b[^"]*"[^>]*>(.*?)</\1>',
         row_html,
         flags=re.DOTALL | re.IGNORECASE,
     )
-    pen_effect_text = clean_html_block(pen_m.group(1)) if pen_m else ""
+    pen_effect_text = clean_html_block(pen_m.group(2)) if pen_m else ""
 
-    # メイン効果テキスト（box_card_text から 閉じタグまで）
+    # メイン効果テキスト（box_card_text）
     text_m = re.search(
-        r'class="[^"]*\bbox_card_text\b[^"]*"[^>]*>(.*?)</(?:div|dd)>',
+        r'<(div|dd)\b[^>]*class="[^"]*\bbox_card_text\b[^"]*"[^>]*>(.*?)</\1>',
         row_html,
         flags=re.DOTALL | re.IGNORECASE,
     )
-    card_text = clean_html_block(text_m.group(1)) if text_m else ""
+    card_text = clean_html_block(text_m.group(2)) if text_m else ""
 
-    # 念のため：種族欄に効果テキストが混入していた場合は【...】の最初の括弧内だけを切り出す
-    if "【" in species_raw and "】" in species_raw:
-        sp_bracket = re.search(r"【([^】]+)】", species_raw)
-        if sp_bracket:
-            species_raw = sp_bracket.group(1)
+    # 念のための正規表現フォールバック（タグ構造が特殊だった場合でも個別項目だけをピンポイント取得）
+    if not attr_raw:
+        m_attr = re.search(r"(光属性|闇属性|地属性|水属性|炎属性|風属性|神属性)", row_html)
+        if m_attr:
+            attr_raw = m_attr.group(1)
+    if not level_raw and not link_raw:
+        m_lv = re.search(r"(?:レベル|ランク)\s*(\d+)", row_html)
+        if m_lv:
+            level_raw = m_lv.group(1)
+    if not link_raw:
+        m_lk = re.search(r"リンク\s*(\d+)", row_html)
+        if m_lk:
+            link_raw = m_lk.group(1)
+    if not species_raw:
+        m_sp = re.search(r"【([^】]+(?:族|モンスター)[^】]*)】", row_html)
+        if m_sp:
+            species_raw = m_sp.group(1)
+    if not atk_raw:
+        m_atk = re.search(r"攻撃力\s*([0-9?？]+)", row_html)
+        if m_atk:
+            atk_raw = m_atk.group(1)
+    if not def_raw and not link_raw:
+        m_def = re.search(r"守備力\s*([0-9?？]+)", row_html)
+        if m_def:
+            def_raw = m_def.group(1)
 
     meta_header = ""
     stats_line = ""
 
-    # 魔法・罠判定（属性・種族・ATKがすべて空の場合）
+    # 魔法・罠判定
     if not attr_raw and not species_raw and not atk_raw:
         clean_eff = re.sub(r"\s+", "", effect_type_raw)
+        clean_eff = SPELL_TRAP_NORMALIZE.get(clean_eff, clean_eff)
         if clean_eff:
             meta_header = f"【{clean_eff}】"
         else:
-            # テキスト先頭に「通常魔法」「速攻魔法」「永続罠」等が含まれる場合の救済
             m_st = re.search(r"(通常魔法|速攻魔法|永続魔法|装備魔法|フィールド魔法|儀式魔法|通常罠|永続罠|カウンター罠)", row_html)
             meta_header = f"【{m_st.group(1)}】" if m_st else "【魔法・罠】"
     else:
@@ -157,22 +195,27 @@ def parse_single_row_block(row_html):
         # 1. リンク数 / レベル / ランク
         link_num = ""
         if link_raw:
-            link_num = re.sub(r"[^0-9]", "", link_raw)
-            if link_num:
+            m_num = re.search(r"\d+", link_raw)
+            if m_num:
+                link_num = m_num.group(0)
                 parts.append(link_num)
         elif level_raw:
-            lr_num = re.sub(r"[^0-9]", "", level_raw)
-            if lr_num:
-                parts.append(lr_num)
+            m_num = re.search(r"\d+", level_raw)
+            if m_num:
+                parts.append(m_num.group(0))
 
-        # 2. 属性（例: 光属性 -> 光）
+        # 2. 属性（光属性 -> 光）
         if attr_raw:
-            attr_clean = re.sub(r"属性$", "", re.sub(r"\s+", "", attr_raw)).strip()
-            if attr_clean:
-                parts.append(attr_clean)
+            m_a = re.search(r"(光|闇|地|水|炎|風|神)", attr_raw)
+            if m_a:
+                parts.append(m_a.group(1))
 
-        # 3. 種族・種類（例: 魔法使い族／効果 -> 魔法使い族/効果）
+        # 3. 種族・種類（魔法使い族／効果 -> 魔法使い族/効果）
         if species_raw:
+            if "【" in species_raw and "】" in species_raw:
+                m_b = re.search(r"【([^】]+)】", species_raw)
+                if m_b:
+                    species_raw = m_b.group(1)
             cleaned_sp = species_raw.strip("【】[]()（） \n\t")
             sp_list = [s.strip() for s in re.split(r"[／/]", cleaned_sp) if s.strip()]
             ordered_arrows = "".join([d for d in CLOCKWISE_DIRS if d in link_markers])
@@ -190,17 +233,24 @@ def parse_single_row_block(row_html):
         # 4. ATK / DEF / LINK
         stat_parts = []
         if atk_raw:
-            atk_clean = re.sub(r"^攻撃力\s*", "", re.sub(r"\s+", "", atk_raw)).strip()
-            stat_parts.append(f"ATK:{atk_clean}")
+            m_atk_val = re.search(r"[0-9?？]+", atk_raw)
+            if m_atk_val:
+                stat_parts.append(f"ATK:{m_atk_val.group(0)}")
         if link_num:
             stat_parts.append(f"LINK-{link_num}")
         elif def_raw:
-            def_clean = re.sub(r"^守備力\s*", "", re.sub(r"\s+", "", def_raw)).strip()
-            stat_parts.append(f"DEF:{def_clean}")
+            m_def_val = re.search(r"[0-9?？]+", def_raw)
+            if m_def_val:
+                stat_parts.append(f"DEF:{m_def_val.group(0)}")
         stats_line = " ".join(stat_parts)
 
     # ペンデュラムスケール＆P効果の整形
-    scale_num = re.sub(r"[^0-9]", "", scale_raw) if scale_raw else ""
+    scale_num = ""
+    if scale_raw:
+        m_sc = re.search(r"\d+", scale_raw)
+        if m_sc:
+            scale_num = m_sc.group(0)
+
     full_text = card_text
     if pen_effect_text or scale_num:
         scale_label = f"【スケール{scale_num}/P効果】" if scale_num else "【P効果】"
@@ -263,6 +313,8 @@ def fetch_all_cards_from_list():
             if formatted:
                 cards[formatted["id"]] = formatted
                 parsed_in_page += 1
+                if page == 1 and parsed_in_page <= 2:
+                    log(f"  [サンプル] {formatted['name']} / ruby:{formatted['ruby']} / meta:{formatted['meta']} / stats:{formatted['stats']}")
 
         newly_added = len(cards) - prev_total
         log(f"取得 page {page}: ブロック{len(row_blocks)}件 / 解析{parsed_in_page}件 / 新規{newly_added}件 (累計 {len(cards)}件)")
