@@ -1,22 +1,23 @@
+import html
 import json
 import os
 import re
 import time
+import urllib.parse
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
-import requests
-from bs4 import BeautifulSoup
+from html.parser import HTMLParser
 
 CARDS_JSON_PATH = "cards.json"
-LIST_URL = "https://www.db.yugioh-card.com/yugiohdb/card_search.action"
-DETAIL_URL = "https://www.db.yugioh-card.com/yugiohdb/card_search.action"
+BASE_URL = "https://www.db.yugioh-card.com/yugiohdb/card_search.action"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
 }
 
-# 1回の実行で新規に詳細テキストを取得する上限枚数（GitHub Actionsのタイムアウト防止）
+# 1回の実行で新規に詳細テキストを取得する上限枚数（タイムアウト防止）
 MAX_DETAIL_FETCH_PER_RUN = 1500
 MAX_WORKERS = 8
 
@@ -25,6 +26,15 @@ JST = timezone(timedelta(hours=9))
 
 def get_today_jst_str():
     return datetime.now(JST).strftime("%Y/%m/%d")
+
+
+def http_get_text(url, params=None, timeout=25):
+    if params:
+        query = urllib.parse.urlencode(params)
+        url = f"{url}?{query}"
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as res:
+        return res.read().decode("utf-8", errors="replace")
 
 
 def load_existing_cards():
@@ -39,14 +49,17 @@ def load_existing_cards():
         return {}
 
 
+def strip_tags(raw_html):
+    text = re.sub(r"<br\s*/?>", "\n", raw_html, flags=re.IGNORECASE)
+    text = re.sub(r"<[^>]+>", "", text)
+    return html.unescape(text)
+
+
 def fetch_all_card_basics():
     """公式DBの検索一覧から全カードのID・カード名・ふりがなを取得する"""
-    session = requests.Session()
-    session.headers.update(HEADERS)
-
     cards = {}
     page = 1
-    rp = 100  # 1ページ100件ずつ取得
+    rp = 100
 
     while True:
         params = {
@@ -60,41 +73,40 @@ def fetch_all_card_basics():
             "request_locale": "ja",
         }
         try:
-            res = session.get(LIST_URL, params=params, timeout=30)
-            res.raise_for_status()
+            html_text = http_get_text(BASE_URL, params=params, timeout=30)
         except Exception as e:
             print(f"一覧取得エラー (page={page}): {e}")
             break
 
-        soup = BeautifulSoup(res.text, "html.parser")
-        rows = soup.select("#card_list .t_row")
+        # 各カード行（t_row）を抽出
+        rows = re.findall(r'<div[^>]*class="[^"]*\bt_row\b[^"]*"[^>]*>(.*?)</li>', html_text, flags=re.DOTALL)
+        if not rows:
+            # liタグでない場合のフォールバック
+            rows = re.split(r'<div[^>]*class="[^"]*\bt_row\b[^"]*"[^>]*>', html_text)[1:]
+
         if not rows:
             break
 
         added_in_page = 0
         for row in rows:
-            name_el = row.select_one(".card_name")
-            ruby_el = row.select_one(".card_ruby")
-            link_el = row.select_one("input.link_value")
+            cid_match = re.search(r'cid=(\d+)', row)
+            name_match = re.search(r'class="[^"]*\bcard_name\b[^"]*"[^>]*>(.*?)</', row, flags=re.DOTALL)
+            ruby_match = re.search(r'class="[^"]*\bcard_ruby\b[^"]*"[^>]*>(.*?)</', row, flags=re.DOTALL)
 
-            if not name_el or not link_el:
-                continue
-
-            href = link_el.get("value", "")
-            cid_match = re.search(r"cid=(\d+)", href)
-            if not cid_match:
+            if not cid_match or not name_match:
                 continue
 
             cid = cid_match.group(1)
-            name = name_el.get_text(strip=True)
-            ruby = ruby_el.get_text(strip=True) if ruby_el else ""
+            name = re.sub(r"\s+", " ", strip_tags(name_match.group(1))).strip()
+            ruby = re.sub(r"\s+", " ", strip_tags(ruby_match.group(1))).strip() if ruby_match else ""
 
-            cards[cid] = {
-                "id": cid,
-                "name": name,
-                "ruby": ruby,
-            }
-            added_in_page += 1
+            if name:
+                cards[cid] = {
+                    "id": cid,
+                    "name": name,
+                    "ruby": ruby,
+                }
+                added_in_page += 1
 
         print(f"一覧取得 page {page}: {added_in_page}件 (累計 {len(cards)}件)")
         if added_in_page < rp:
@@ -108,29 +120,32 @@ def fetch_all_card_basics():
 
 def parse_detail_html(html_text):
     """公式DBの個別カードHTMLから meta / text / stats を抽出する"""
-    soup = BeautifulSoup(html_text, "html.parser")
-
     items = {}
-    for box in soup.select(".item_box"):
-        title_el = box.select_one(".item_box_title")
-        value_el = box.select_one(".item_box_value")
-        if title_el and value_el:
-            key = title_el.get_text(strip=True)
-            val = re.sub(r"\s+", " ", value_el.get_text()).strip()
+
+    # item_box 内のタイトルと値を抽出
+    for box_match in re.finditer(r'<div[^>]*class="[^"]*\bitem_box\b[^"]*"[^>]*>(.*?)</div>\s*</div>', html_text, flags=re.DOTALL):
+        block = box_match.group(1)
+        t_m = re.search(r'class="[^"]*\bitem_box_title\b[^"]*"[^>]*>(.*?)</div>', block, flags=re.DOTALL)
+        v_m = re.search(r'class="[^"]*\bitem_box_value\b[^"]*"[^>]*>(.*?)</div>', block, flags=re.DOTALL)
+        if t_m and v_m:
+            key = re.sub(r"\s+", " ", strip_tags(t_m.group(1))).strip()
+            val = re.sub(r"\s+", " ", strip_tags(v_m.group(1))).strip()
             items[key] = val
 
+    # item_box_text 内のテキスト本文（P効果・カードテキスト）を抽出
     card_text = ""
     pendulum_text = ""
-    for box in soup.select(".item_box_text"):
-        title_el = box.select_one(".text_title")
-        title_str = title_el.get_text(strip=True) if title_el else ""
-        if title_el:
-            title_el.decompose()
+    for tbox_match in re.finditer(r'<div[^>]*class="[^"]*\bitem_box_text\b[^"]*"[^>]*>(.*?)</div>\s*</div>', html_text, flags=re.DOTALL):
+        block = tbox_match.group(1)
+        title_m = re.search(r'class="[^"]*\btext_title\b[^"]*"[^>]*>(.*?)</div>', block, flags=re.DOTALL)
+        title_str = strip_tags(title_m.group(1)).strip() if title_m else ""
 
-        for br in box.find_all("br"):
-            br.replace_with("\n")
+        body_html = block
+        if title_m:
+            body_html = block[title_m.end():]
 
-        lines = [line.strip() for line in box.get_text().split("\n") if line.strip()]
+        raw_body = strip_tags(body_html)
+        lines = [line.strip() for line in raw_body.split("\n") if line.strip()]
         body_str = "\n".join(lines)
 
         if "ペンデュラム" in title_str:
@@ -201,11 +216,10 @@ def fetch_single_card_detail(cid):
     }
     for attempt in range(2):
         try:
-            res = requests.get(DETAIL_URL, params=params, headers=HEADERS, timeout=20)
-            if res.status_code == 200:
-                parsed = parse_detail_html(res.text)
-                if parsed:
-                    return cid, parsed
+            html_text = http_get_text(BASE_URL, params=params, timeout=20)
+            parsed = parse_detail_html(html_text)
+            if parsed:
+                return cid, parsed
         except Exception:
             pass
         time.sleep(0.5)
@@ -242,7 +256,6 @@ def main():
             if "stats" in old:
                 card_entry["stats"] = old["stats"]
         else:
-            # 既存JSONに存在しない新カード
             new_count += 1
             card_entry = {
                 "id": cid,
