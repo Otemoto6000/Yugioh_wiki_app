@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 
 CARDS_JSON_PATH = "cards.json"
 BASE_URL = "https://www.db.yugioh-card.com/yugiohdb/card_search.action"
@@ -23,6 +24,19 @@ MAX_DETAIL_FETCH_PER_RUN = 1500
 MAX_WORKERS = 8
 
 JST = timezone(timedelta(hours=9))
+
+# 公式DBのリンクマーカー番号（1〜9、5は中央欠番）と時計回り順序（←から時計回り）
+LINK_DIR_MAP = {
+    "4": "←",
+    "7": "↖",
+    "8": "↑",
+    "9": "↗",
+    "6": "→",
+    "3": "↘",
+    "2": "↓",
+    "1": "↙",
+}
+CLOCKWISE_DIRS = ["←", "↖", "↑", "↗", "→", "↘", "↓", "↙"]
 
 
 def get_today_jst_str():
@@ -56,17 +70,111 @@ def load_existing_cards():
         return {}
 
 
-def strip_tags(raw_html):
-    text = re.sub(r"<br\s*/?>", "\n", raw_html, flags=re.IGNORECASE)
+def clean_text_with_newlines(raw_html):
+    """<br>や&lt;br&gt;をすべて改行コードに変換し、不要なHTMLタグを除去する"""
+    text = html.unescape(raw_html)
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
     text = re.sub(r"<[^>]+>", "", text)
-    return html.unescape(text)
+    text = html.unescape(text)
+    lines = [re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in text.split("\n")]
+    return "\n".join([line for line in lines if line])
+
+
+class CardDetailHTMLParser(HTMLParser):
+    """公式DBの詳細ページHTMLを階層構造ごと正確に解析するパーサー"""
+    def __init__(self):
+        super().__init__()
+        self.div_stack = []
+        self.current_box_type = None  # "item_box" or "item_box_text"
+        self.box_depth = 0
+
+        self.in_title = False
+        self.title_depth = 0
+        self.title_buf = []
+
+        self.in_value = False
+        self.value_depth = 0
+        self.value_buf = []
+
+        self.body_buf = []
+        self.items = {}
+        self.text_boxes = []
+        self.link_markers = set()
+
+    def handle_starttag(self, tag, attrs):
+        attr_dict = dict(attrs)
+        cls_str = attr_dict.get("class", "")
+        classes = set(cls_str.split())
+
+        if tag == "div":
+            self.div_stack.append(classes)
+            if self.current_box_type is None:
+                if "item_box" in classes:
+                    self.current_box_type = "item_box"
+                    self.box_depth = len(self.div_stack)
+                    self.title_buf = []
+                    self.value_buf = []
+                elif "item_box_text" in classes:
+                    self.current_box_type = "item_box_text"
+                    self.box_depth = len(self.div_stack)
+                    self.title_buf = []
+                    self.body_buf = []
+            else:
+                if "item_box_title" in classes or "text_title" in classes:
+                    self.in_title = True
+                    self.title_depth = len(self.div_stack)
+                elif "item_box_value" in classes:
+                    self.in_value = True
+                    self.value_depth = len(self.div_stack)
+
+        elif tag == "br":
+            if self.in_value:
+                self.value_buf.append("\n")
+            elif self.current_box_type == "item_box_text" and not self.in_title:
+                self.body_buf.append("\n")
+
+        # リンクマーカー画像の検出（link_marker_1〜9 等）
+        if "link_marker" in cls_str or (tag == "img" and "link_marker" in attr_dict.get("src", "")):
+            m = re.search(r"link_marker[_-]?(\d)", cls_str + " " + attr_dict.get("src", ""))
+            if m and m.group(1) in LINK_DIR_MAP:
+                self.link_markers.add(LINK_DIR_MAP[m.group(1)])
+
+    def handle_endtag(self, tag):
+        if tag == "div" and self.div_stack:
+            depth = len(self.div_stack)
+            if self.in_title and depth == self.title_depth:
+                self.in_title = False
+            if self.in_value and depth == self.value_depth:
+                self.in_value = False
+
+            if self.current_box_type is not None and depth == self.box_depth:
+                title_str = re.sub(r"\s+", " ", "".join(self.title_buf)).strip()
+                if self.current_box_type == "item_box":
+                    val_str = clean_text_with_newlines("".join(self.value_buf))
+                    if title_str:
+                        self.items[title_str] = val_str
+                elif self.current_box_type == "item_box_text":
+                    body_str = clean_text_with_newlines("".join(self.body_buf))
+                    self.text_boxes.append((title_str, body_str))
+
+                self.current_box_type = None
+                self.box_depth = 0
+
+            self.div_stack.pop()
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title_buf.append(data)
+        elif self.in_value:
+            self.value_buf.append(data)
+        elif self.current_box_type == "item_box_text" and not self.in_title:
+            self.body_buf.append(data)
 
 
 def fetch_all_card_basics():
     """公式DBの検索一覧から全カードのID・カード名・ふりがなを取得する"""
     opener = create_opener()
 
-    # 初回アクセスで日本語セッションCookieを確立する
     try:
         http_get_text(opener, BASE_URL, params={"request_locale": "ja"}, timeout=30)
     except Exception as e:
@@ -93,14 +201,13 @@ def fetch_all_card_basics():
             print(f"一覧取得エラー (page={page}): {e}")
             break
 
-        # 各カード行（t_row）を分割抽出
         rows = re.split(r'<div[^>]*class="[^"]*\bt_row\b[^"]*"[^>]*>', html_text)[1:]
         if not rows:
             break
 
         added_in_page = 0
         for row in rows:
-            cid_match = re.search(r'cid=(\d+)', row)
+            cid_match = re.search(r"cid=(\d+)", row)
             name_match = re.search(r'class="[^"]*\bcard_name\b[^"]*"[^>]*>(.*?)</', row, flags=re.DOTALL)
             ruby_match = re.search(r'class="[^"]*\bcard_ruby\b[^"]*"[^>]*>(.*?)</', row, flags=re.DOTALL)
 
@@ -108,8 +215,8 @@ def fetch_all_card_basics():
                 continue
 
             cid = cid_match.group(1)
-            name = re.sub(r"\s+", " ", strip_tags(name_match.group(1))).strip()
-            ruby = re.sub(r"\s+", " ", strip_tags(ruby_match.group(1))).strip() if ruby_match else ""
+            name = re.sub(r"\s+", " ", clean_text_with_newlines(name_match.group(1))).strip()
+            ruby = re.sub(r"\s+", " ", clean_text_with_newlines(ruby_match.group(1))).strip() if ruby_match else ""
 
             if name:
                 cards[cid] = {
@@ -130,30 +237,15 @@ def fetch_all_card_basics():
 
 
 def parse_detail_html(html_text):
-    """公式DBの個別カードHTMLから meta / text / stats を抽出する"""
-    items = {}
+    """公式DBの個別カードHTMLからご指定フォーマット通りの meta / text / stats を生成する"""
+    parser = CardDetailHTMLParser()
+    parser.feed(html_text)
 
-    for box_match in re.finditer(r'<div[^>]*class="[^"]*\bitem_box\b[^"]*"[^>]*>(.*?)</div>\s*</div>', html_text, flags=re.DOTALL):
-        block = box_match.group(1)
-        t_m = re.search(r'class="[^"]*\bitem_box_title\b[^"]*"[^>]*>(.*?)</div>', block, flags=re.DOTALL)
-        v_m = re.search(r'class="[^"]*\bitem_box_value\b[^"]*"[^>]*>(.*?)</div>', block, flags=re.DOTALL)
-        if t_m and v_m:
-            key = re.sub(r"\s+", " ", strip_tags(t_m.group(1))).strip()
-            val = re.sub(r"\s+", " ", strip_tags(v_m.group(1))).strip()
-            items[key] = val
-
+    items = parser.items
     card_text = ""
     pendulum_text = ""
-    for tbox_match in re.finditer(r'<div[^>]*class="[^"]*\bitem_box_text\b[^"]*"[^>]*>(.*?)</div>\s*</div>', html_text, flags=re.DOTALL):
-        block = tbox_match.group(1)
-        title_m = re.search(r'class="[^"]*\btext_title\b[^"]*"[^>]*>(.*?)</div>', block, flags=re.DOTALL)
-        title_str = strip_tags(title_m.group(1)).strip() if title_m else ""
 
-        body_html = block[title_m.end():] if title_m else block
-        raw_body = strip_tags(body_html)
-        lines = [line.strip() for line in raw_body.split("\n") if line.strip()]
-        body_str = "\n".join(lines)
-
+    for title_str, body_str in parser.text_boxes:
         if "ペンデュラム" in title_str:
             pendulum_text = body_str
         elif "テキスト" in title_str:
@@ -166,35 +258,53 @@ def parse_detail_html(html_text):
     if "ペンデュラムスケール" in items:
         scale_num = re.sub(r"[^0-9]", "", items["ペンデュラムスケール"]) or items["ペンデュラムスケール"]
 
-    if "効果" in items and "属性" not in items:
+    # 魔法・罠カード判定
+    if "効果" in items and "属性" not in items and "種族" not in items:
         meta_header = f"【{items['効果']}】"
+    # モンスターカード判定
     elif "属性" in items or "種族" in items:
         parts = []
 
+        # 1. レベル / ランク / リンク数（例: 8 や 4）
+        link_val = ""
         if "レベル" in items:
             parts.append(re.sub(r"[^0-9]", "", items["レベル"]) or items["レベル"])
         elif "ランク" in items:
-            parts.append(f"ランク{re.sub(r'[^0-9]', '', items['ランク']) or items['ランク']}")
+            parts.append(re.sub(r"[^0-9]", "", items["ランク"]) or items["ランク"])
         elif "リンク" in items:
-            parts.append(f"LINK-{re.sub(r'[^0-9]', '', items['リンク']) or items['リンク']}")
+            link_val = re.sub(r"[^0-9]", "", items["リンク"]) or items["リンク"]
+            parts.append(link_val)
 
+        # 2. 属性（例: 光）
         if "属性" in items:
             parts.append(re.sub(r"属性$", "", items["属性"]))
 
+        # 3. 種族・カード種類（例: ドラゴン族 / 融合 / ペンデュラム / リンク（←↑→↓） / 効果）
         if "種族" in items:
             species_parts = [s.strip() for s in re.split(r"[／/]", items["種族"]) if s.strip()]
-            parts.extend(species_parts)
+            ordered_arrows = "".join([d for d in CLOCKWISE_DIRS if d in parser.link_markers])
+            formatted_species = []
+            for sp in species_parts:
+                if sp == "リンク" and ordered_arrows:
+                    formatted_species.append(f"リンク（{ordered_arrows}）")
+                else:
+                    formatted_species.append(sp)
+            parts.extend(formatted_species)
 
         if parts:
             meta_header = f"【{'/'.join(parts)}】"
 
+        # 4. 攻撃力・守備力 / LINK数
         stat_parts = []
         if "攻撃力" in items:
             stat_parts.append(f"ATK:{items['攻撃力']}")
-        if "守備力" in items:
+        if "リンク" in items and link_val:
+            stat_parts.append(f"LINK-{link_val}")
+        elif "守備力" in items:
             stat_parts.append(f"DEF:{items['守備力']}")
         stats_line = " ".join(stat_parts)
 
+    # テキスト本文の組み立て（ペンデュラム対応）
     full_text = card_text
     if pendulum_text or scale_num:
         scale_label = f"【スケール{scale_num}/P効果】" if scale_num else "【P効果】"
@@ -234,13 +344,11 @@ def fetch_single_card_detail(cid):
 def main():
     today_str = get_today_jst_str()
     existing_map = load_existing_cards()
-    # 前回のエラーで1件だけになっていた場合は初期状態扱いにする
     is_initial_db = len(existing_map) < 1000
 
     print("公式DBから最新カード一覧を取得中...")
     latest_basics = fetch_all_card_basics()
 
-    # 安全装置：10,000件未満しか取れなかった場合は異常とみなして上書きしない
     if len(latest_basics) < 10000:
         print(f"エラー: 取得件数が少なすぎます ({len(latest_basics)}件)。既存データを保護するため終了します。")
         return
@@ -273,17 +381,16 @@ def main():
             }
         merged_cards.append(card_entry)
 
-    # IDの降順（新しいカード順）に並べる
     merged_cards.sort(key=lambda x: int(x["id"]) if str(x["id"]).isdigit() else 0, reverse=True)
     print(f"全カード数: {len(merged_cards)}件 / 今回新規追加: {new_count}件")
 
-    # 詳細テキストが未取得のカードをピックアップ（最新カードから優先）
-    targets = [c for c in merged_cards if not c.get("meta") and not c.get("text")]
-    print(f"詳細テキスト未取得の残り枚数: {len(targets)}件")
+    # metaが空（前回の不完全データ）またはテキスト未取得のカードをピックアップ
+    targets = [c for c in merged_cards if not c.get("meta") or "<br" in c.get("text", "").lower()]
+    print(f"詳細フォーマット取得・再取得の残り枚数: {len(targets)}件")
 
     if targets:
         batch = targets[:MAX_DETAIL_FETCH_PER_RUN]
-        print(f"今回のバッチで {len(batch)}件 の詳細テキストを取得します...")
+        print(f"今回のバッチで {len(batch)}件 の詳細データを取得します...")
         card_by_id = {c["id"]: c for c in merged_cards}
 
         completed = 0
