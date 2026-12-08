@@ -3,9 +3,10 @@ let allCards = [];
 let currentTab = "latest"; // "latest" | "history" | "favorites" | "search"
 let isEditing = false;
 
-// ローカル保存データ（履歴・お気に入り）
+// ローカル保存データ（履歴・お気に入り・詳細テキストキャッシュ）
 let historyList = JSON.parse(localStorage.getItem("yg_wiki_history") || "[]");
 let favoriteList = JSON.parse(localStorage.getItem("yg_wiki_favorites") || "[]");
+let detailCache = JSON.parse(localStorage.getItem("yg_wiki_detail_cache_v2") || "{}");
 
 // DOM要素
 const mainContent = document.getElementById("main-content");
@@ -120,19 +121,268 @@ function removeFromCurrentList(cardName, event) {
   renderList();
 }
 
+// 一番新しいカードの日付（yyyy/mm/dd 更新）を取得するヘルパー
+function getLatestDateTitle(sortedCards) {
+  if (!sortedCards || sortedCards.length === 0) {
+    return "最新の15件";
+  }
+  // カードデータ内に release_date ("2026/12/08" や "2026-12-08") があればそれを使用
+  for (let i = 0; i < Math.min(sortedCards.length, 15); i++) {
+    const rawDate = sortedCards[i].release_date || sortedCards[i].date;
+    if (rawDate) {
+      const normalized = String(rawDate).replace(/-/g, "/");
+      const match = normalized.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+      if (match) {
+        const y = match[1];
+        const m = match[2].padStart(2, "0");
+        const d = match[3].padStart(2, "0");
+        return `${y}/${m}/${d} 更新`;
+      }
+    }
+  }
+  // まだ日付データが付与される前の場合は今日の日付を表示
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}/${m}/${d} 更新`;
+}
+
+// 公式DBのHTMLから【レベル/属性/種族/種類】・テキスト・ATK/DEFを抽出する関数
+function parseOfficialCardHtml(htmlText) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(htmlText, "text/html");
+
+  const items = {};
+  doc.querySelectorAll(".item_box").forEach(box => {
+    const titleEl = box.querySelector(".item_box_title");
+    const valueEl = box.querySelector(".item_box_value");
+    if (titleEl && valueEl) {
+      const key = titleEl.textContent.trim();
+      const val = valueEl.textContent.replace(/\s+/g, " ").trim();
+      items[key] = val;
+    }
+  });
+
+  let cardText = "";
+  let pendulumText = "";
+  doc.querySelectorAll(".item_box_text").forEach(box => {
+    const titleEl = box.querySelector(".text_title");
+    const titleStr = titleEl ? titleEl.textContent.trim() : "";
+    const clone = box.cloneNode(true);
+    const tInClone = clone.querySelector(".text_title");
+    if (tInClone) tInClone.remove();
+
+    clone.querySelectorAll("br").forEach(br => br.replaceWith("\n"));
+    const bodyStr = clone.textContent
+      .split("\n")
+      .map(line => line.trim())
+      .filter(line => line.length > 0)
+      .join("\n");
+
+    if (titleStr.includes("ペンデュラム")) {
+      pendulumText = bodyStr;
+    } else if (titleStr.includes("テキスト")) {
+      cardText = bodyStr;
+    }
+  });
+
+  let metaHeader = "";
+  let statsLine = "";
+
+  if (items["効果"] && !items["属性"]) {
+    metaHeader = `【${items["効果"]}】`;
+  } else if (items["属性"] || items["種族"]) {
+    const parts = [];
+
+    if (items["レベル"]) {
+      parts.push(items["レベル"].replace(/[^0-9]/g, "") || items["レベル"]);
+    } else if (items["ランク"]) {
+      parts.push(`ランク${items["ランク"].replace(/[^0-9]/g, "") || items["ランク"]}`);
+    } else if (items["リンク"]) {
+      parts.push(`LINK-${items["リンク"].replace(/[^0-9]/g, "") || items["リンク"]}`);
+    }
+
+    if (items["ペンデュラムスケール"]) {
+      const scaleNum = items["ペンデュラムスケール"].replace(/[^0-9]/g, "") || items["ペンデュラムスケール"];
+      parts.push(`P${scaleNum}`);
+    }
+
+    if (items["属性"]) {
+      parts.push(items["属性"].replace(/属性$/, ""));
+    }
+
+    if (items["種族"]) {
+      const speciesParts = items["種族"]
+        .split(/[／/]/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      parts.push(...speciesParts);
+    }
+
+    if (parts.length > 0) {
+      metaHeader = `【${parts.join("/")}】`;
+    }
+
+    const statParts = [];
+    if (items["攻撃力"]) {
+      statParts.push(`ATK:${items["攻撃力"]}`);
+    }
+    if (items["守備力"]) {
+      statParts.push(`DEF:${items["守備力"]}`);
+    }
+    statsLine = statParts.join(" ");
+  }
+
+  let fullText = cardText;
+  if (pendulumText) {
+    fullText = `【P効果】\n${pendulumText}\n\n【モンスター効果】\n${cardText}`;
+  }
+
+  if (!metaHeader && !fullText) {
+    return null;
+  }
+
+  return {
+    meta: metaHeader,
+    stats: statsLine,
+    text: fullText
+  };
+}
+
+// 詳細データを取得する（cards.json内蔵データ最優先 → キャッシュ → 公式DB取得）
+async function fetchCardDetail(cardObj) {
+  // 1. cards.json 内にあらかじめテキストデータが入っている場合は通信ゼロで即座に表示
+  if (cardObj.meta || cardObj.text) {
+    return {
+      meta: cardObj.meta || "",
+      stats: cardObj.stats || "",
+      text: cardObj.text || ""
+    };
+  }
+
+  // 2. スマホ内キャッシュにあれば即座に表示
+  const cacheKey = cardObj.id || cardObj.name;
+  if (detailCache[cacheKey]) {
+    return detailCache[cacheKey];
+  }
+
+  if (!cardObj.id) {
+    throw new Error("カードIDが見つかりません");
+  }
+
+  // 3. まだデータがない場合のみ公式DBから取得してキャッシュ保存
+  const targetUrl = `https://www.db.yugioh-card.com/yugiohdb/card_search.action?ope=2&cid=${encodeURIComponent(cardObj.id)}&request_locale=ja`;
+  const proxyUrls = [
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
+    `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`
+  ];
+
+  for (const url of proxyUrls) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const html = await res.text();
+      const parsed = parseOfficialCardHtml(html);
+      if (parsed) {
+        detailCache[cacheKey] = parsed;
+        try {
+          localStorage.setItem("yg_wiki_detail_cache_v2", JSON.stringify(detailCache));
+        } catch (e) {}
+        return parsed;
+      }
+    } catch (e) {
+      // 次のプロキシを試す
+    }
+  }
+
+  throw new Error("詳細テキストを取得できませんでした");
+}
+
+// 詳細バナーの描画ヘルパー
+function renderDetailContent(bannerEl, detail) {
+  bannerEl.innerHTML = "";
+  if (detail.meta) {
+    const metaDiv = document.createElement("div");
+    metaDiv.className = "detail-meta";
+    metaDiv.textContent = detail.meta;
+    bannerEl.appendChild(metaDiv);
+  }
+  if (detail.text) {
+    const textDiv = document.createElement("div");
+    textDiv.className = "detail-text";
+    textDiv.textContent = detail.text;
+    bannerEl.appendChild(textDiv);
+  }
+  if (detail.stats) {
+    const statsDiv = document.createElement("div");
+    statsDiv.className = "detail-stats";
+    statsDiv.style.marginTop = "6px";
+    statsDiv.style.marginBottom = "0";
+    statsDiv.textContent = detail.stats;
+    bannerEl.appendChild(statsDiv);
+  }
+}
+
+// 「詳細表示」ボタンの開閉処理
+async function toggleCardDetail(cardObj, detailBtn, detailBanner, event) {
+  event.stopPropagation();
+
+  // キーボードが開いている場合はスッと閉じる
+  if (document.activeElement === searchInput) {
+    searchInput.blur();
+    updateSearchBarPosition();
+  }
+
+  const isOpen = !detailBanner.classList.contains("hidden");
+  if (isOpen) {
+    detailBanner.classList.add("hidden");
+    detailBtn.classList.remove("active");
+    detailBtn.textContent = "詳細表示";
+    return;
+  }
+
+  detailBanner.classList.remove("hidden");
+  detailBtn.classList.add("active");
+  detailBtn.textContent = "閉じる";
+
+  if (detailBanner.dataset.loaded === "true") {
+    return;
+  }
+
+  // cards.json に既にテキストが入っている場合はローディング表示なしで即描画
+  if (cardObj.meta || cardObj.text) {
+    detailBanner.dataset.loaded = "true";
+    renderDetailContent(detailBanner, {
+      meta: cardObj.meta || "",
+      stats: cardObj.stats || "",
+      text: cardObj.text || ""
+    });
+    return;
+  }
+
+  detailBanner.innerHTML = `<div class="detail-loading">カード情報を読み込み中...</div>`;
+
+  try {
+    const detail = await fetchCardDetail(cardObj);
+    detailBanner.dataset.loaded = "true";
+    renderDetailContent(detailBanner, detail);
+  } catch (err) {
+    detailBanner.innerHTML = `<div class="detail-loading">詳細を取得できませんでした（タップしてWikiで確認してください）</div>`;
+  }
+}
+
 // カードリストの描画
 function renderList() {
   cardListEl.innerHTML = "";
   let targetCards = [];
 
   if (currentTab === "latest") {
-    pageTitle.textContent = "最新の15件";
     editBtn.classList.add("hidden");
     searchExtras.classList.add("hidden");
-    // 公式IDが大きい順（新しく追加されたカード順）にソートして上位15件を取得
-    targetCards = [...allCards]
-      .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))
-      .slice(0, 15);
+    const sorted = [...allCards].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+    pageTitle.textContent = getLatestDateTitle(sorted);
+    targetCards = sorted.slice(0, 15);
   } else if (currentTab === "history") {
     pageTitle.textContent = "履歴";
     editBtn.classList.remove("hidden");
@@ -187,7 +437,10 @@ function renderList() {
   targetCards.forEach(card => {
     const li = document.createElement("li");
     li.className = "card-item";
-    li.onclick = () => openYugiohWiki(card.name);
+
+    const mainRow = document.createElement("div");
+    mainRow.className = "card-main-row";
+    mainRow.onclick = () => openYugiohWiki(card.name);
 
     const infoDiv = document.createElement("div");
     infoDiv.className = "card-info";
@@ -204,22 +457,38 @@ function renderList() {
       infoDiv.appendChild(rubyDiv);
     }
 
-    li.appendChild(infoDiv);
+    mainRow.appendChild(infoDiv);
+
+    const detailBanner = document.createElement("div");
+    detailBanner.className = "card-detail-banner hidden";
+
+    const actionsDiv = document.createElement("div");
+    actionsDiv.className = "card-actions";
 
     if (isEditing && (currentTab === "history" || currentTab === "favorites")) {
       const delBtn = document.createElement("button");
       delBtn.className = "delete-btn";
       delBtn.textContent = "削除";
       delBtn.onclick = (e) => removeFromCurrentList(card.name, e);
-      li.appendChild(delBtn);
+      actionsDiv.appendChild(delBtn);
     } else {
+      const detailBtn = document.createElement("button");
+      detailBtn.className = "detail-btn";
+      detailBtn.textContent = "詳細表示";
+      detailBtn.onclick = (e) => toggleCardDetail(card, detailBtn, detailBanner, e);
+      actionsDiv.appendChild(detailBtn);
+
       const isFav = favoriteList.some(f => f.name === card.name);
       const starBtn = document.createElement("button");
       starBtn.className = `star-btn ${isFav ? "active" : ""}`;
       starBtn.innerHTML = `<svg viewBox="0 0 24 24"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>`;
       starBtn.onclick = (e) => toggleFavorite(card, e);
-      li.appendChild(starBtn);
+      actionsDiv.appendChild(starBtn);
     }
+
+    mainRow.appendChild(actionsDiv);
+    li.appendChild(mainRow);
+    li.appendChild(detailBanner);
 
     fragment.appendChild(li);
   });
@@ -260,13 +529,13 @@ openSearchBtn.addEventListener("click", () => {
   renderList();
 });
 
-// 右側のチェックボタン（入力を確定してキーボードを閉じる）
+// 右側のチェックボタン
 confirmSearchBtn.addEventListener("click", () => {
   searchInput.blur();
   updateSearchBarPosition();
 });
 
-// 検索バー左側のホームボタン（最新の15件へ戻る）
+// 検索バー左側のホームボタン
 searchHomeBtn.addEventListener("click", () => {
   searchInput.blur();
   searchBarContainer.classList.add("hidden");
@@ -277,7 +546,7 @@ searchHomeBtn.addEventListener("click", () => {
   renderList();
 });
 
-// 検索入力イベント（リアルタイム）
+// 検索入力イベント
 searchInput.addEventListener("input", () => {
   clearInputBtn.classList.toggle("hidden", searchInput.value.length === 0);
   mainContent.scrollTop = 0;
