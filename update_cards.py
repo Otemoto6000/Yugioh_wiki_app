@@ -7,6 +7,7 @@ import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 
 CARDS_JSON_PATH = "cards.json"
 BASE_URL = "https://www.db.yugioh-card.com/yugiohdb/card_search.action"
@@ -64,56 +65,128 @@ def load_existing_cards():
         return {}
 
 
-def clean_text_with_newlines(raw_html):
-    text = html.unescape(raw_html)
-    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"<[^>]+>", "", text)
-    text = html.unescape(text)
-    lines = [re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in text.split("\n")]
-    return "\n".join([line for line in lines if line])
+class CardListHTMLParser(HTMLParser):
+    """検索一覧ページ全体を1パスで高速解析する専用パーサー（バックトラッキング無し）"""
+    TARGET_CLASSES = {
+        "card_name",
+        "card_ruby",
+        "box_card_attribute",
+        "box_card_level_rank",
+        "box_card_linkmarker",
+        "card_info_species_and_other_item",
+        "atk_power",
+        "def_power",
+        "box_card_effect",
+        "box_card_pen_scale",
+        "box_card_pen_effect",
+        "box_card_text",
+    }
+
+    def __init__(self):
+        super().__init__()
+        self.cards = []
+        self.in_row = False
+        self.row_div_depth = 0
+        self.current_card = None
+
+        self.active_field = None
+        self.field_tag_depth = 0
+        self.tag_depth = 0
+        self.buf = []
+
+    def _start_new_card(self):
+        self.current_card = {
+            "id": "",
+            "fields": {},
+            "link_markers": set(),
+        }
+
+    def _finish_card(self):
+        if self.current_card and self.current_card["id"] and self.current_card["fields"].get("card_name"):
+            self.cards.append(self.current_card)
+        self.current_card = None
+
+    def handle_starttag(self, tag, attrs):
+        self.tag_depth += 1
+        attr_dict = dict(attrs)
+        cls_str = attr_dict.get("class", "")
+        classes = set(cls_str.split())
+
+        if tag == "div" and "t_row" in classes:
+            if self.in_row:
+                self._finish_card()
+            self.in_row = True
+            self.row_div_depth = self.tag_depth
+            self._start_new_card()
+
+        if not self.in_row or not self.current_card:
+            return
+
+        # cidの抽出（input.link_value の value や aタグの href）
+        if not self.current_card["id"]:
+            val_or_href = attr_dict.get("value", "") + " " + attr_dict.get("href", "")
+            m = re.search(r"cid=(\d+)", val_or_href)
+            if m:
+                self.current_card["id"] = m.group(1)
+
+        # リンクマーカー画像の検出
+        marker_str = cls_str + " " + attr_dict.get("src", "")
+        if "link_marker" in marker_str:
+            for m in re.finditer(r"link_marker[_-]?(\d)", marker_str):
+                if m.group(1) in LINK_DIR_MAP:
+                    self.current_card["link_markers"].add(LINK_DIR_MAP[m.group(1)])
+
+        # ターゲットフィールドの開始検出
+        if self.active_field is None:
+            matched = classes & self.TARGET_CLASSES
+            if matched:
+                self.active_field = next(iter(matched))
+                self.field_tag_depth = self.tag_depth
+                self.buf = []
+        elif tag == "br":
+            self.buf.append("\n")
+
+    def handle_endtag(self, tag):
+        if self.active_field is not None and self.tag_depth == self.field_tag_depth:
+            raw_text = html.unescape("".join(self.buf))
+            lines = [re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in raw_text.split("\n")]
+            cleaned = "\n".join([line for line in lines if line])
+            if cleaned:
+                self.current_card["fields"][self.active_field] = cleaned
+            self.active_field = None
+            self.buf = []
+
+        if self.in_row and tag == "div" and self.tag_depth == self.row_div_depth:
+            self._finish_card()
+            self.in_row = False
+
+        self.tag_depth -= 1
+
+    def handle_data(self, data):
+        if self.active_field is not None:
+            self.buf.append(data)
 
 
-def extract_span_text(block_html, class_name):
-    """<span>でも<div>でも指定クラスの中身を確実に抜く"""
-    m = re.search(
-        rf'class="[^"]*\b{re.escape(class_name)}\b[^"]*"[^>]*>(.*?)</(?:span|div|dd|dt|p|strong|b)>',
-        block_html,
-        flags=re.DOTALL | re.IGNORECASE,
-    )
-    if not m:
-        return ""
-    return clean_text_with_newlines(m.group(1))
+def format_parsed_card(raw_card):
+    cid = raw_card["id"]
+    f = raw_card["fields"]
+    link_markers = raw_card["link_markers"]
 
-
-def parse_row_card(row_html):
-    """検索一覧1行分のHTMLから、カード名・ルビ・種類・ステータス・テキストを丸ごと抽出する"""
-    cid_match = re.search(r"cid=(\d+)", row_html)
-    if not cid_match:
-        return None
-    cid = cid_match.group(1)
-
-    name = re.sub(r"\s+", " ", extract_span_text(row_html, "card_name")).strip()
-    ruby = re.sub(r"\s+", " ", extract_span_text(row_html, "card_ruby")).strip()
+    name = re.sub(r"\s+", " ", f.get("card_name", "")).strip()
+    ruby = re.sub(r"\s+", " ", f.get("card_ruby", "")).strip()
     if not name:
         return None
 
-    # 属性・レベル・ランク・リンク・種族・攻撃力・守備力・魔法罠種別・Pスケールを抽出
-    attr_val = extract_span_text(row_html, "box_card_attribute")
-    level_rank_val = extract_span_text(row_html, "box_card_level_rank")
-    link_val_raw = extract_span_text(row_html, "box_card_linkmarker")
-    species_val = extract_span_text(row_html, "card_info_species_and_other_item")
-    atk_val = extract_span_text(row_html, "atk_power")
-    def_val = extract_span_text(row_html, "def_power")
-    effect_type_val = extract_span_text(row_html, "box_card_effect")
-    scale_val_raw = extract_span_text(row_html, "box_card_pen_scale")
-    pen_effect_text = extract_span_text(row_html, "box_card_pen_effect")
-    card_text = extract_span_text(row_html, "box_card_text")
-
-    # リンクマーカーの矢印（link_marker_1〜9 等）を検出
-    link_markers = set()
-    for m in re.finditer(r"link_marker[_-]?(\d)", row_html):
-        if m.group(1) in LINK_DIR_MAP:
-            link_markers.add(LINK_DIR_MAP[m.group(1)])
+    attr_val = f.get("box_card_attribute", "")
+    level_rank_val = f.get("box_card_level_rank", "")
+    link_val_raw = f.get("box_card_linkmarker", "")
+    species_val = f.get("card_info_species_and_other_item", "")
+    atk_val = f.get("atk_power", "")
+    def_val = f.get("def_power", "")
+    effect_type_val = f.get("box_card_effect", "")
+    scale_val_raw = f.get("box_card_pen_scale", "")
+    pen_effect_text = f.get("box_card_pen_effect", "")
+    card_text = f.get("box_card_text", "")
 
     meta_header = ""
     stats_line = ""
@@ -121,10 +194,7 @@ def parse_row_card(row_html):
     # 魔法・罠カード（属性も種族もない場合）
     if not attr_val and not species_val:
         clean_eff = re.sub(r"\s+", "", effect_type_val)
-        if clean_eff:
-            meta_header = f"【{clean_eff}】"
-        else:
-            meta_header = "【魔法・罠】"
+        meta_header = f"【{clean_eff}】" if clean_eff else "【魔法・罠】"
     else:
         # モンスターカード
         parts = []
@@ -201,8 +271,9 @@ def fetch_all_cards_from_list():
     cards = {}
     page = 1
     rp = 100
+    max_pages_guard = 250  # 安全上限（25,000枚分）
 
-    while True:
+    while page <= max_pages_guard:
         params = {
             "ope": "1",
             "sess": "1",
@@ -219,23 +290,29 @@ def fetch_all_cards_from_list():
             print(f"一覧取得エラー (page={page}): {e}")
             break
 
-        rows = re.split(r'<div[^>]*class="[^"]*\bt_row\b[^"]*"[^>]*>', html_text)[1:]
-        if not rows:
+        parser = CardListHTMLParser()
+        parser.feed(html_text)
+
+        if not parser.cards:
+            print(f"page {page}: カード行が見つからないため終了します。")
             break
 
-        added_in_page = 0
-        for row in rows:
-            parsed = parse_row_card(row)
-            if parsed:
-                cards[parsed["id"]] = parsed
-                added_in_page += 1
+        prev_total = len(cards)
+        for raw_c in parser.cards:
+            formatted = format_parsed_card(raw_c)
+            if formatted:
+                cards[formatted["id"]] = formatted
 
-        print(f"取得 page {page}: {added_in_page}件 (累計 {len(cards)}件)")
-        if added_in_page < rp:
+        newly_added = len(cards) - prev_total
+        print(f"取得 page {page}: ページ内{len(parser.cards)}件 / 新規{newly_added}件 (累計 {len(cards)}件)")
+
+        # 最終ページを超えて同じカードが返ってきた場合（新規0件）は即座に終了
+        if newly_added == 0:
+            print("全ページの取得が完了しました。")
             break
 
         page += 1
-        time.sleep(0.25)
+        time.sleep(0.2)
 
     return cards
 
