@@ -20,7 +20,7 @@
   const cardListEl = document.getElementById("card-list");
   const statusMsgEl = document.getElementById("status-message");
 
-  const floatingNavContainer = document.querySelector(".floating-nav-container");
+  const bottomFloatingWrap = document.querySelector(".bottom-floating-wrap");
   const floatingNavRow = document.getElementById("floating-nav-row");
   const searchBarOverlay = document.getElementById("search-bar-overlay");
   const searchOpenBtn = document.getElementById("search-open-btn");
@@ -38,27 +38,27 @@
 
   // iOS Safari / PWA でキーボード表示中も検索バーをキーボード直上に完全固定する
   function updateFloatingBarPosition() {
-    if (!floatingNavContainer) return;
+    if (!bottomFloatingWrap) return;
     const vv = window.visualViewport;
-    if (!vv) return;
-
-    // 検索バーが開いていないときはCSSのデフォルト（bottom: safe-area）に任せる
     const isSearchOpen = searchBarOverlay && !searchBarOverlay.classList.contains("hidden");
-    if (!isSearchOpen) {
-      floatingNavContainer.style.bottom = "";
+
+    if (!vv || !isSearchOpen) {
+      document.body.classList.remove("keyboard-open");
+      bottomFloatingWrap.style.transform = "";
       return;
     }
 
-    // レイアウトビューポートの高さと、現在見えている領域（キーボードの上端）の差分を計算
-    const layoutHeight = document.documentElement.clientHeight || window.innerHeight;
-    const keyboardHeight = Math.max(0, layoutHeight - (vv.height + vv.offsetTop));
+    const screenHeight = window.innerHeight;
+    const isKeyboardVisible = (screenHeight - vv.height) > 100 || document.activeElement === searchInputEl;
 
-    if (keyboardHeight > 50) {
-      // キーボードが開いている間は、キーボードのすぐ上（+8px余白）にピタッと固定
-      floatingNavContainer.style.bottom = `${Math.round(keyboardHeight + 8)}px`;
+    if (isKeyboardVisible) {
+      document.body.classList.add("keyboard-open");
+      const barHeight = bottomFloatingWrap.offsetHeight || 54;
+      const targetY = Math.max(8, vv.offsetTop + vv.height - barHeight - 8);
+      bottomFloatingWrap.style.transform = `translate3d(0, ${Math.round(targetY)}px, 0)`;
     } else {
-      // キーボードが閉じているときは通常の画面下部位置に戻す
-      floatingNavContainer.style.bottom = "";
+      document.body.classList.remove("keyboard-open");
+      bottomFloatingWrap.style.transform = "";
     }
   }
 
@@ -67,6 +67,7 @@
     window.visualViewport.addEventListener("resize", updateFloatingBarPosition);
     window.visualViewport.addEventListener("scroll", updateFloatingBarPosition);
     window.addEventListener("scroll", updateFloatingBarPosition, { passive: true });
+    window.addEventListener("resize", updateFloatingBarPosition);
   }
 
   function loadStorage() {
@@ -160,9 +161,11 @@
         renderCurrentView();
       }
     }
+    updateFloatingBarPosition();
     requestAnimationFrame(updateFloatingBarPosition);
-    setTimeout(updateFloatingBarPosition, 100);
-    setTimeout(updateFloatingBarPosition, 300);
+    setTimeout(updateFloatingBarPosition, 80);
+    setTimeout(updateFloatingBarPosition, 250);
+    setTimeout(updateFloatingBarPosition, 450);
   }
 
   function closeSearchBar() {
@@ -173,8 +176,9 @@
     updateSearchClearVisibility();
     if (searchBarOverlay) searchBarOverlay.classList.add("hidden");
     if (floatingNavRow) floatingNavRow.classList.remove("hidden");
-    if (floatingNavContainer) {
-      floatingNavContainer.style.bottom = "";
+    document.body.classList.remove("keyboard-open");
+    if (bottomFloatingWrap) {
+      bottomFloatingWrap.style.transform = "";
     }
     if (currentTab === "search") {
       currentTab = "latest";
@@ -214,13 +218,19 @@
     // 検索入力
     if (searchInputEl) {
       searchInputEl.addEventListener("focus", () => {
+        updateFloatingBarPosition();
         requestAnimationFrame(updateFloatingBarPosition);
-        setTimeout(updateFloatingBarPosition, 120);
+        setTimeout(updateFloatingBarPosition, 100);
         setTimeout(updateFloatingBarPosition, 300);
       });
 
       searchInputEl.addEventListener("blur", () => {
-        setTimeout(updateFloatingBarPosition, 100);
+        setTimeout(() => {
+          document.body.classList.remove("keyboard-open");
+          if (bottomFloatingWrap) {
+            bottomFloatingWrap.style.transform = "";
+          }
+        }, 100);
       });
 
       searchInputEl.addEventListener("input", () => {
@@ -232,8 +242,9 @@
           currentTab = "latest";
         }
         renderCurrentView();
-        // DOM書き換え直後にiOSがスクロール/位置を再計算するのを即座に補正
+        updateFloatingBarPosition();
         requestAnimationFrame(updateFloatingBarPosition);
+        setTimeout(updateFloatingBarPosition, 30);
       });
 
       searchInputEl.addEventListener("keydown", (e) => {
@@ -252,6 +263,7 @@
         currentTab = "latest";
         renderCurrentView();
         searchInputEl.focus();
+        updateFloatingBarPosition();
         requestAnimationFrame(updateFloatingBarPosition);
       });
     }
