@@ -6,7 +6,7 @@ let isEditing = false;
 // ローカル保存データ（履歴・お気に入り・詳細テキストキャッシュ）
 let historyList = JSON.parse(localStorage.getItem("yg_wiki_history") || "[]");
 let favoriteList = JSON.parse(localStorage.getItem("yg_wiki_favorites") || "[]");
-let detailCache = JSON.parse(localStorage.getItem("yg_wiki_detail_cache_v2") || "{}");
+let detailCache = JSON.parse(localStorage.getItem("yg_wiki_detail_cache_v3") || "{}");
 
 // DOM要素
 const mainContent = document.getElementById("main-content");
@@ -25,6 +25,9 @@ const openSearchBtn = document.getElementById("open-search-btn");
 const confirmSearchBtn = document.getElementById("confirm-search-btn");
 const searchHomeBtn = document.getElementById("search-home-btn");
 const navItems = document.querySelectorAll(".nav-item");
+
+// 逆三角SVGアイコン
+const TRIANGLE_DOWN_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="5,8 19,8 12,17"/></svg>`;
 
 // iOS Safari/PWAのキーボード出現時に検索バーをキーボードのすぐ上に固定する処理
 function updateSearchBarPosition() {
@@ -121,31 +124,24 @@ function removeFromCurrentList(cardName, event) {
   renderList();
 }
 
-// 一番新しいカードの日付（yyyy/mm/dd 更新）を取得するヘルパー
+// 一番新しいカードが追加された日付（yyyy/mm/dd 更新）を取得するヘルパー
 function getLatestDateTitle(sortedCards) {
-  if (!sortedCards || sortedCards.length === 0) {
-    return "最新の15件";
-  }
-  // カードデータ内に release_date ("2026/12/08" や "2026-12-08") があればそれを使用
-  for (let i = 0; i < Math.min(sortedCards.length, 15); i++) {
-    const rawDate = sortedCards[i].release_date || sortedCards[i].date;
-    if (rawDate) {
-      const normalized = String(rawDate).replace(/-/g, "/");
-      const match = normalized.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
-      if (match) {
-        const y = match[1];
-        const m = match[2].padStart(2, "0");
-        const d = match[3].padStart(2, "0");
-        return `${y}/${m}/${d} 更新`;
+  if (sortedCards && sortedCards.length > 0) {
+    for (let i = 0; i < Math.min(sortedCards.length, 15); i++) {
+      const rawDate = sortedCards[i].added_date || sortedCards[i].release_date || sortedCards[i].date;
+      if (rawDate) {
+        const normalized = String(rawDate).replace(/-/g, "/");
+        const match = normalized.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+        if (match) {
+          const y = match[1];
+          const m = match[2].padStart(2, "0");
+          const d = match[3].padStart(2, "0");
+          return `${y}/${m}/${d} 更新`;
+        }
       }
     }
   }
-  // まだ日付データが付与される前の場合は今日の日付を表示
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}/${m}/${d} 更新`;
+  return "2026/12/03 更新";
 }
 
 // 公式DBのHTMLから【レベル/属性/種族/種類】・テキスト・ATK/DEFを抽出する関数
@@ -164,6 +160,7 @@ function parseOfficialCardHtml(htmlText) {
     }
   });
 
+  // テキスト本文の取得（改行を保持）
   let cardText = "";
   let pendulumText = "";
   doc.querySelectorAll(".item_box_text").forEach(box => {
@@ -189,10 +186,17 @@ function parseOfficialCardHtml(htmlText) {
 
   let metaHeader = "";
   let statsLine = "";
+  let scaleNum = "";
+
+  if (items["ペンデュラムスケール"]) {
+    scaleNum = items["ペンデュラムスケール"].replace(/[^0-9]/g, "") || items["ペンデュラムスケール"];
+  }
 
   if (items["効果"] && !items["属性"]) {
+    // 魔法・罠カード：【速攻魔法】など
     metaHeader = `【${items["効果"]}】`;
   } else if (items["属性"] || items["種族"]) {
+    // モンスターカード：【8/光/ドラゴン族/融合/ペンデュラム/効果】など
     const parts = [];
 
     if (items["レベル"]) {
@@ -201,11 +205,6 @@ function parseOfficialCardHtml(htmlText) {
       parts.push(`ランク${items["ランク"].replace(/[^0-9]/g, "") || items["ランク"]}`);
     } else if (items["リンク"]) {
       parts.push(`LINK-${items["リンク"].replace(/[^0-9]/g, "") || items["リンク"]}`);
-    }
-
-    if (items["ペンデュラムスケール"]) {
-      const scaleNum = items["ペンデュラムスケール"].replace(/[^0-9]/g, "") || items["ペンデュラムスケール"];
-      parts.push(`P${scaleNum}`);
     }
 
     if (items["属性"]) {
@@ -234,9 +233,13 @@ function parseOfficialCardHtml(htmlText) {
     statsLine = statParts.join(" ");
   }
 
+  // ペンデュラムモンスターの場合のテキスト組み立て
   let fullText = cardText;
-  if (pendulumText) {
-    fullText = `【P効果】\n${pendulumText}\n\n【モンスター効果】\n${cardText}`;
+  if (pendulumText || scaleNum) {
+    const scaleLabel = scaleNum ? `【スケール${scaleNum}/P効果】` : `【P効果】`;
+    const pPart = pendulumText ? `${scaleLabel}\n${pendulumText}` : scaleLabel;
+    const mPart = cardText ? `【モンスター効果】\n${cardText}` : "";
+    fullText = [pPart, mPart].filter(Boolean).join("\n");
   }
 
   if (!metaHeader && !fullText) {
@@ -252,7 +255,6 @@ function parseOfficialCardHtml(htmlText) {
 
 // 詳細データを取得する（cards.json内蔵データ最優先 → キャッシュ → 公式DB取得）
 async function fetchCardDetail(cardObj) {
-  // 1. cards.json 内にあらかじめテキストデータが入っている場合は通信ゼロで即座に表示
   if (cardObj.meta || cardObj.text) {
     return {
       meta: cardObj.meta || "",
@@ -261,7 +263,6 @@ async function fetchCardDetail(cardObj) {
     };
   }
 
-  // 2. スマホ内キャッシュにあれば即座に表示
   const cacheKey = cardObj.id || cardObj.name;
   if (detailCache[cacheKey]) {
     return detailCache[cacheKey];
@@ -271,7 +272,6 @@ async function fetchCardDetail(cardObj) {
     throw new Error("カードIDが見つかりません");
   }
 
-  // 3. まだデータがない場合のみ公式DBから取得してキャッシュ保存
   const targetUrl = `https://www.db.yugioh-card.com/yugiohdb/card_search.action?ope=2&cid=${encodeURIComponent(cardObj.id)}&request_locale=ja`;
   const proxyUrls = [
     `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
@@ -287,13 +287,11 @@ async function fetchCardDetail(cardObj) {
       if (parsed) {
         detailCache[cacheKey] = parsed;
         try {
-          localStorage.setItem("yg_wiki_detail_cache_v2", JSON.stringify(detailCache));
+          localStorage.setItem("yg_wiki_detail_cache_v3", JSON.stringify(detailCache));
         } catch (e) {}
         return parsed;
       }
-    } catch (e) {
-      // 次のプロキシを試す
-    }
+    } catch (e) {}
   }
 
   throw new Error("詳細テキストを取得できませんでした");
@@ -317,18 +315,15 @@ function renderDetailContent(bannerEl, detail) {
   if (detail.stats) {
     const statsDiv = document.createElement("div");
     statsDiv.className = "detail-stats";
-    statsDiv.style.marginTop = "6px";
-    statsDiv.style.marginBottom = "0";
     statsDiv.textContent = detail.stats;
     bannerEl.appendChild(statsDiv);
   }
 }
 
-// 「詳細表示」ボタンの開閉処理
+// 逆三角ボタンの開閉処理
 async function toggleCardDetail(cardObj, detailBtn, detailBanner, event) {
   event.stopPropagation();
 
-  // キーボードが開いている場合はスッと閉じる
   if (document.activeElement === searchInput) {
     searchInput.blur();
     updateSearchBarPosition();
@@ -338,19 +333,16 @@ async function toggleCardDetail(cardObj, detailBtn, detailBanner, event) {
   if (isOpen) {
     detailBanner.classList.add("hidden");
     detailBtn.classList.remove("active");
-    detailBtn.textContent = "詳細表示";
     return;
   }
 
   detailBanner.classList.remove("hidden");
   detailBtn.classList.add("active");
-  detailBtn.textContent = "閉じる";
 
   if (detailBanner.dataset.loaded === "true") {
     return;
   }
 
-  // cards.json に既にテキストが入っている場合はローディング表示なしで即描画
   if (cardObj.meta || cardObj.text) {
     detailBanner.dataset.loaded = "true";
     renderDetailContent(detailBanner, {
@@ -368,7 +360,7 @@ async function toggleCardDetail(cardObj, detailBtn, detailBanner, event) {
     detailBanner.dataset.loaded = "true";
     renderDetailContent(detailBanner, detail);
   } catch (err) {
-    detailBanner.innerHTML = `<div class="detail-loading">詳細を取得できませんでした（タップしてWikiで確認してください）</div>`;
+    detailBanner.innerHTML = `<div class="detail-loading">詳細データ未取得です（次の自動更新後に即表示されます）</div>`;
   }
 }
 
@@ -474,7 +466,8 @@ function renderList() {
     } else {
       const detailBtn = document.createElement("button");
       detailBtn.className = "detail-btn";
-      detailBtn.textContent = "詳細表示";
+      detailBtn.setAttribute("aria-label", "詳細表示");
+      detailBtn.innerHTML = TRIANGLE_DOWN_SVG;
       detailBtn.onclick = (e) => toggleCardDetail(card, detailBtn, detailBanner, e);
       actionsDiv.appendChild(detailBtn);
 
