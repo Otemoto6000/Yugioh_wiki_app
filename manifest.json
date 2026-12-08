@@ -1,0 +1,15 @@
+{
+  "name": "遊戯王Wikiリーダー",
+  "short_name": "遊戯王Wiki",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#161b22",
+  "theme_color": "#161b22",
+  "icons": [
+    {
+      "src": "https://www.db.yugioh-card.com/yugiohdb/external/image/parts/icon_card_monster.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}
