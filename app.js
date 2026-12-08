@@ -8,6 +8,7 @@ let historyList = JSON.parse(localStorage.getItem("yg_wiki_history") || "[]");
 let favoriteList = JSON.parse(localStorage.getItem("yg_wiki_favorites") || "[]");
 
 // DOM要素
+const mainContent = document.getElementById("main-content");
 const pageTitle = document.getElementById("page-title");
 const editBtn = document.getElementById("edit-btn");
 const statusMessage = document.getElementById("status-message");
@@ -21,7 +22,30 @@ const searchInput = document.getElementById("search-input");
 const clearInputBtn = document.getElementById("clear-input-btn");
 const openSearchBtn = document.getElementById("open-search-btn");
 const closeSearchBtn = document.getElementById("close-search-btn");
+const searchHomeBtn = document.getElementById("search-home-btn");
 const navItems = document.querySelectorAll(".nav-item");
+
+// iOS Safari/PWAのキーボード出現時に検索バーをキーボードのすぐ上に固定する処理
+function updateSearchBarPosition() {
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    const keyboardHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    if (keyboardHeight > 50) {
+      // キーボードが開いている時はキーボードの真上に配置し、左のホームボタンを隠す（参考資料3）
+      searchBarContainer.style.bottom = `${keyboardHeight + 8}px`;
+      searchHomeBtn.classList.add("hidden");
+    } else {
+      // キーボードが閉じている時は画面最下部に配置し、左のホームボタンを表示する（参考資料4）
+      searchBarContainer.style.bottom = "";
+      searchHomeBtn.classList.remove("hidden");
+    }
+  }
+}
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", updateSearchBarPosition);
+  window.visualViewport.addEventListener("scroll", updateSearchBarPosition);
+}
 
 // 文字列の正規化（ひらがな→カタカナ、全角英数→半角、小文字化）
 function normalizeText(str) {
@@ -51,7 +75,6 @@ function encodeToWikiEucJp(str) {
 function openYugiohWiki(cardName) {
   addToHistory(cardName);
 
-  // 遊戯王Wikiの記事タイトル形式「《カード名》」をEUC-JPに変換して直接アクセス
   const wikiPageTitle = `《${cardName}》`;
   const encodedTitle = encodeToWikiEucJp(wikiPageTitle);
   const wikiUrl = `https://yugioh-wiki.net/index.php?${encodedTitle}`;
@@ -59,7 +82,7 @@ function openYugiohWiki(cardName) {
   window.open(wikiUrl, "_blank", "noopener,noreferrer");
 }
 
-// 上部の「〇〇 でWiki検索」ボタン用（キーワード検索ページを開く）
+// 上部の「〇〇 でWiki検索」ボタン用
 function searchYugiohWiki(query) {
   const encodedQuery = encodeToWikiEucJp(query);
   const wikiSearchUrl = `https://yugioh-wiki.net/index.php?cmd=search&word=${encodedQuery}&type=AND`;
@@ -214,6 +237,7 @@ navItems.forEach(btn => {
     isEditing = false;
     editBtn.classList.remove("editing");
     editBtn.textContent = "編集";
+    mainContent.scrollTop = 0;
     renderList();
   });
 });
@@ -233,21 +257,36 @@ openSearchBtn.addEventListener("click", () => {
   bottomNav.classList.add("hidden");
   searchBarContainer.classList.remove("hidden");
   searchInput.focus();
+  updateSearchBarPosition();
   renderList();
 });
 
 // 検索モードを閉じる
 closeSearchBtn.addEventListener("click", () => {
+  searchInput.blur();
   searchBarContainer.classList.add("hidden");
   bottomNav.classList.remove("hidden");
   const activeNav = document.querySelector(".nav-item.active");
   currentTab = activeNav ? activeNav.dataset.tab : "latest";
+  mainContent.scrollTop = 0;
   renderList();
 });
 
-// 検索入力イベント（リアルタイム・0.01秒で反応）
+// 検索バー左側のホームボタン
+searchHomeBtn.addEventListener("click", () => {
+  searchInput.blur();
+  searchBarContainer.classList.add("hidden");
+  bottomNav.classList.remove("hidden");
+  navItems.forEach(b => b.classList.toggle("active", b.dataset.tab === "latest"));
+  currentTab = "latest";
+  mainContent.scrollTop = 0;
+  renderList();
+});
+
+// 検索入力イベント（リアルタイム）
 searchInput.addEventListener("input", () => {
   clearInputBtn.classList.toggle("hidden", searchInput.value.length === 0);
+  mainContent.scrollTop = 0;
   renderList();
 });
 
@@ -256,6 +295,7 @@ clearInputBtn.addEventListener("click", () => {
   searchInput.value = "";
   clearInputBtn.classList.add("hidden");
   searchInput.focus();
+  mainContent.scrollTop = 0;
   renderList();
 });
 
@@ -265,7 +305,7 @@ directWikiBtn.addEventListener("click", () => {
   if (q) searchYugiohWiki(q);
 });
 
-// 初期データ読み込み（キャッシュ優先＋裏側で最新JSON取得）
+// 初期データ読み込み
 async function init() {
   const cached = localStorage.getItem("yg_wiki_cards_cache");
   if (cached) {
