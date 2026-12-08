@@ -3,7 +3,6 @@ import http.cookiejar
 import json
 import os
 import re
-import sys
 import time
 import urllib.parse
 import urllib.request
@@ -50,7 +49,7 @@ def create_opener():
     return opener
 
 
-def http_get_text(opener, url, params=None, timeout=12):
+def http_get_text(opener, url, params=None, timeout=15):
     if params:
         query = urllib.parse.urlencode(params)
         url = f"{url}?{query}"
@@ -70,7 +69,8 @@ def load_existing_cards():
         return {}
 
 
-class CardListHTMLParser(HTMLParser):
+class SingleRowHTMLParser(HTMLParser):
+    """1カード分（t_row 1ブロック）のHTMLだけを安全に解析するパーサー"""
     TARGET_CLASSES = {
         "card_name",
         "card_ruby",
@@ -88,27 +88,13 @@ class CardListHTMLParser(HTMLParser):
 
     def __init__(self):
         super().__init__()
-        self.cards = []
-        self.in_row = False
-        self.row_div_depth = 0
-        self.current_card = None
-
+        self.cid = ""
+        self.fields = {}
+        self.link_markers = set()
         self.active_field = None
         self.field_tag_depth = 0
         self.tag_depth = 0
         self.buf = []
-
-    def _start_new_card(self):
-        self.current_card = {
-            "id": "",
-            "fields": {},
-            "link_markers": set(),
-        }
-
-    def _finish_card(self):
-        if self.current_card and self.current_card["id"] and self.current_card["fields"].get("card_name"):
-            self.cards.append(self.current_card)
-        self.current_card = None
 
     def handle_starttag(self, tag, attrs):
         self.tag_depth += 1
@@ -116,27 +102,17 @@ class CardListHTMLParser(HTMLParser):
         cls_str = attr_dict.get("class", "")
         classes = set(cls_str.split())
 
-        if tag == "div" and "t_row" in classes:
-            if self.in_row:
-                self._finish_card()
-            self.in_row = True
-            self.row_div_depth = self.tag_depth
-            self._start_new_card()
-
-        if not self.in_row or not self.current_card:
-            return
-
-        if not self.current_card["id"]:
+        if not self.cid:
             val_or_href = attr_dict.get("value", "") + " " + attr_dict.get("href", "")
             m = re.search(r"cid=(\d+)", val_or_href)
             if m:
-                self.current_card["id"] = m.group(1)
+                self.cid = m.group(1)
 
         marker_str = cls_str + " " + attr_dict.get("src", "")
         if "link_marker" in marker_str:
             for m in re.finditer(r"link_marker[_-]?(\d)", marker_str):
                 if m.group(1) in LINK_DIR_MAP:
-                    self.current_card["link_markers"].add(LINK_DIR_MAP[m.group(1)])
+                    self.link_markers.add(LINK_DIR_MAP[m.group(1)])
 
         if self.active_field is None:
             matched = classes & self.TARGET_CLASSES
@@ -153,13 +129,9 @@ class CardListHTMLParser(HTMLParser):
             lines = [re.sub(r"[ \t\r\f\v]+", " ", line).strip() for line in raw_text.split("\n")]
             cleaned = "\n".join([line for line in lines if line])
             if cleaned:
-                self.current_card["fields"][self.active_field] = cleaned
+                self.fields[self.active_field] = cleaned
             self.active_field = None
             self.buf = []
-
-        if self.in_row and tag == "div" and self.tag_depth == self.row_div_depth:
-            self._finish_card()
-            self.in_row = False
 
         self.tag_depth -= 1
 
@@ -168,14 +140,17 @@ class CardListHTMLParser(HTMLParser):
             self.buf.append(data)
 
 
-def format_parsed_card(raw_card):
-    cid = raw_card["id"]
-    f = raw_card["fields"]
-    link_markers = raw_card["link_markers"]
+def parse_single_row_block(row_html):
+    parser = SingleRowHTMLParser()
+    parser.feed(row_html)
+
+    cid = parser.cid
+    f = parser.fields
+    link_markers = parser.link_markers
 
     name = re.sub(r"\s+", " ", f.get("card_name", "")).strip()
     ruby = re.sub(r"\s+", " ", f.get("card_ruby", "")).strip()
-    if not name:
+    if not cid or not name:
         return None
 
     attr_val = f.get("box_card_attribute", "")
@@ -258,7 +233,7 @@ def fetch_all_cards_from_list():
     opener = create_opener()
     log("初期セッション確立中...")
     try:
-        http_get_text(opener, BASE_URL, params={"request_locale": "ja"}, timeout=12)
+        http_get_text(opener, BASE_URL, params={"request_locale": "ja"}, timeout=15)
         log("初期セッション確立成功")
     except Exception as e:
         log(f"初期セッション確立エラー: {e}")
@@ -267,7 +242,7 @@ def fetch_all_cards_from_list():
     cards = {}
     page = 1
     rp = 100
-    max_pages_guard = 200
+    max_pages_guard = 180
 
     while page <= max_pages_guard:
         params = {
@@ -281,26 +256,28 @@ def fetch_all_cards_from_list():
             "request_locale": "ja",
         }
         try:
-            html_text = http_get_text(opener, BASE_URL, params=params, timeout=12)
+            html_text = http_get_text(opener, BASE_URL, params=params, timeout=15)
         except Exception as e:
             log(f"一覧取得エラー (page={page}): {e}")
             break
 
-        parser = CardListHTMLParser()
-        parser.feed(html_text)
+        # <div class="t_row ..."> で1カードごとに物理分割（タグの深さズレを完全防止）
+        row_blocks = re.split(r'<div[^>]*class="[^"]*\bt_row\b[^"]*"[^>]*>', html_text)[1:]
 
-        if not parser.cards:
+        if not row_blocks:
             log(f"page {page}: カード行が見つからないため終了します（HTML長: {len(html_text)}）。")
             break
 
         prev_total = len(cards)
-        for raw_c in parser.cards:
-            formatted = format_parsed_card(raw_c)
+        parsed_in_page = 0
+        for block in row_blocks:
+            formatted = parse_single_row_block(block)
             if formatted:
                 cards[formatted["id"]] = formatted
+                parsed_in_page += 1
 
         newly_added = len(cards) - prev_total
-        log(f"取得 page {page}: ページ内{len(parser.cards)}件 / 新規{newly_added}件 (累計 {len(cards)}件)")
+        log(f"取得 page {page}: ブロック{len(row_blocks)}件 / 解析{parsed_in_page}件 / 新規{newly_added}件 (累計 {len(cards)}件)")
 
         if newly_added == 0:
             log("全ページの取得が完了しました。")
