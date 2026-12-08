@@ -36,7 +36,7 @@
     await loadCardsData();
   });
 
-  // iOS Safari / PWA でキーボード表示中も検索バーをキーボード直上に完全固定する
+  // iOS Safari / PWA でキーボード表示時の勝手なスクロールを打ち消し、検索バーをキーボード直上に完全固定する
   function updateFloatingBarPosition() {
     if (!bottomFloatingWrap) return;
     const vv = window.visualViewport;
@@ -53,8 +53,14 @@
 
     if (isKeyboardVisible) {
       document.body.classList.add("keyboard-open");
+
+      // iOSがfocus時に勝手に画面を下にスクロールさせた分を即座に0（最上部）へ戻す
+      if (window.scrollY !== 0 || vv.offsetTop !== 0) {
+        window.scrollTo(0, 0);
+      }
+
       const barHeight = bottomFloatingWrap.offsetHeight || 54;
-      const targetY = Math.max(8, vv.offsetTop + vv.height - barHeight - 8);
+      const targetY = Math.max(8, vv.height - barHeight - 8);
       bottomFloatingWrap.style.transform = `translate3d(0, ${Math.round(targetY)}px, 0)`;
     } else {
       document.body.classList.remove("keyboard-open");
@@ -66,7 +72,11 @@
     if (!window.visualViewport) return;
     window.visualViewport.addEventListener("resize", updateFloatingBarPosition);
     window.visualViewport.addEventListener("scroll", updateFloatingBarPosition);
-    window.addEventListener("scroll", updateFloatingBarPosition, { passive: true });
+    window.addEventListener("scroll", () => {
+      if (document.body.classList.contains("keyboard-open")) {
+        updateFloatingBarPosition();
+      }
+    }, { passive: true });
     window.addEventListener("resize", updateFloatingBarPosition);
   }
 
@@ -152,10 +162,11 @@
   }
 
   function openSearchBar() {
+    window.scrollTo(0, 0);
     if (floatingNavRow) floatingNavRow.classList.add("hidden");
     if (searchBarOverlay) searchBarOverlay.classList.remove("hidden");
     if (searchInputEl) {
-      searchInputEl.focus();
+      searchInputEl.focus({ preventScroll: true });
       if (searchInputEl.value.trim().length > 0) {
         currentTab = "search";
         renderCurrentView();
@@ -163,7 +174,8 @@
     }
     updateFloatingBarPosition();
     requestAnimationFrame(updateFloatingBarPosition);
-    setTimeout(updateFloatingBarPosition, 80);
+    setTimeout(updateFloatingBarPosition, 50);
+    setTimeout(updateFloatingBarPosition, 120);
     setTimeout(updateFloatingBarPosition, 250);
     setTimeout(updateFloatingBarPosition, 450);
   }
@@ -218,9 +230,11 @@
     // 検索入力
     if (searchInputEl) {
       searchInputEl.addEventListener("focus", () => {
+        window.scrollTo(0, 0);
         updateFloatingBarPosition();
         requestAnimationFrame(updateFloatingBarPosition);
-        setTimeout(updateFloatingBarPosition, 100);
+        setTimeout(updateFloatingBarPosition, 60);
+        setTimeout(updateFloatingBarPosition, 150);
         setTimeout(updateFloatingBarPosition, 300);
       });
 
@@ -242,6 +256,7 @@
           currentTab = "latest";
         }
         renderCurrentView();
+        window.scrollTo(0, 0);
         updateFloatingBarPosition();
         requestAnimationFrame(updateFloatingBarPosition);
         setTimeout(updateFloatingBarPosition, 30);
@@ -262,7 +277,8 @@
         updateSearchClearVisibility();
         currentTab = "latest";
         renderCurrentView();
-        searchInputEl.focus();
+        searchInputEl.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
         updateFloatingBarPosition();
         requestAnimationFrame(updateFloatingBarPosition);
       });
