@@ -3,6 +3,7 @@ import http.cookiejar
 import json
 import os
 import re
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -34,6 +35,10 @@ LINK_DIR_MAP = {
 CLOCKWISE_DIRS = ["←", "↖", "↑", "↗", "→", "↘", "↓", "↙"]
 
 
+def log(msg):
+    print(msg, flush=True)
+
+
 def get_today_jst_str():
     return datetime.now(JST).strftime("%Y/%m/%d")
 
@@ -45,7 +50,7 @@ def create_opener():
     return opener
 
 
-def http_get_text(opener, url, params=None, timeout=30):
+def http_get_text(opener, url, params=None, timeout=12):
     if params:
         query = urllib.parse.urlencode(params)
         url = f"{url}?{query}"
@@ -61,12 +66,11 @@ def load_existing_cards():
             data = json.load(f)
             return {str(item["id"]): item for item in data if "id" in item}
     except Exception as e:
-        print(f"既存JSONの読み込み警告: {e}")
+        log(f"既存JSONの読み込み警告: {e}")
         return {}
 
 
 class CardListHTMLParser(HTMLParser):
-    """検索一覧ページ全体を1パスで高速解析する専用パーサー（バックトラッキング無し）"""
     TARGET_CLASSES = {
         "card_name",
         "card_ruby",
@@ -122,21 +126,18 @@ class CardListHTMLParser(HTMLParser):
         if not self.in_row or not self.current_card:
             return
 
-        # cidの抽出（input.link_value の value や aタグの href）
         if not self.current_card["id"]:
             val_or_href = attr_dict.get("value", "") + " " + attr_dict.get("href", "")
             m = re.search(r"cid=(\d+)", val_or_href)
             if m:
                 self.current_card["id"] = m.group(1)
 
-        # リンクマーカー画像の検出
         marker_str = cls_str + " " + attr_dict.get("src", "")
         if "link_marker" in marker_str:
             for m in re.finditer(r"link_marker[_-]?(\d)", marker_str):
                 if m.group(1) in LINK_DIR_MAP:
                     self.current_card["link_markers"].add(LINK_DIR_MAP[m.group(1)])
 
-        # ターゲットフィールドの開始検出
         if self.active_field is None:
             matched = classes & self.TARGET_CLASSES
             if matched:
@@ -191,15 +192,11 @@ def format_parsed_card(raw_card):
     meta_header = ""
     stats_line = ""
 
-    # 魔法・罠カード（属性も種族もない場合）
     if not attr_val and not species_val:
         clean_eff = re.sub(r"\s+", "", effect_type_val)
         meta_header = f"【{clean_eff}】" if clean_eff else "【魔法・罠】"
     else:
-        # モンスターカード
         parts = []
-
-        # 1. レベル / ランク / リンク数
         link_num = ""
         if link_val_raw:
             link_num = re.sub(r"[^0-9]", "", link_val_raw)
@@ -210,11 +207,9 @@ def format_parsed_card(raw_card):
             if lr_num:
                 parts.append(lr_num)
 
-        # 2. 属性（例: 光属性 -> 光）
         if attr_val:
             parts.append(re.sub(r"属性$", "", attr_val).strip())
 
-        # 3. 種族・種類（例: 【魔法使い族／効果】 -> 魔法使い族/効果）
         if species_val:
             cleaned_sp = species_val.strip("【】[]()（） \n\t")
             sp_list = [s.strip() for s in re.split(r"[／/]", cleaned_sp) if s.strip()]
@@ -230,7 +225,6 @@ def format_parsed_card(raw_card):
         if parts:
             meta_header = f"【{'/'.join(parts)}】"
 
-        # 4. ATK / DEF / LINK
         stat_parts = []
         if atk_val:
             atk_clean = re.sub(r"^攻撃力\s*", "", atk_val).strip()
@@ -242,7 +236,6 @@ def format_parsed_card(raw_card):
             stat_parts.append(f"DEF:{def_clean}")
         stats_line = " ".join(stat_parts)
 
-    # ペンデュラムスケール＆P効果の整形
     scale_num = re.sub(r"[^0-9]", "", scale_val_raw) if scale_val_raw else ""
     full_text = card_text
     if pen_effect_text or scale_num:
@@ -263,15 +256,18 @@ def format_parsed_card(raw_card):
 
 def fetch_all_cards_from_list():
     opener = create_opener()
+    log("初期セッション確立中...")
     try:
-        http_get_text(opener, BASE_URL, params={"request_locale": "ja"}, timeout=30)
+        http_get_text(opener, BASE_URL, params={"request_locale": "ja"}, timeout=12)
+        log("初期セッション確立成功")
     except Exception as e:
-        print(f"初期セッション確立エラー: {e}")
+        log(f"初期セッション確立エラー: {e}")
+        return {}
 
     cards = {}
     page = 1
     rp = 100
-    max_pages_guard = 250  # 安全上限（25,000枚分）
+    max_pages_guard = 200
 
     while page <= max_pages_guard:
         params = {
@@ -285,16 +281,16 @@ def fetch_all_cards_from_list():
             "request_locale": "ja",
         }
         try:
-            html_text = http_get_text(opener, BASE_URL, params=params, timeout=30)
+            html_text = http_get_text(opener, BASE_URL, params=params, timeout=12)
         except Exception as e:
-            print(f"一覧取得エラー (page={page}): {e}")
+            log(f"一覧取得エラー (page={page}): {e}")
             break
 
         parser = CardListHTMLParser()
         parser.feed(html_text)
 
         if not parser.cards:
-            print(f"page {page}: カード行が見つからないため終了します。")
+            log(f"page {page}: カード行が見つからないため終了します（HTML長: {len(html_text)}）。")
             break
 
         prev_total = len(cards)
@@ -304,29 +300,29 @@ def fetch_all_cards_from_list():
                 cards[formatted["id"]] = formatted
 
         newly_added = len(cards) - prev_total
-        print(f"取得 page {page}: ページ内{len(parser.cards)}件 / 新規{newly_added}件 (累計 {len(cards)}件)")
+        log(f"取得 page {page}: ページ内{len(parser.cards)}件 / 新規{newly_added}件 (累計 {len(cards)}件)")
 
-        # 最終ページを超えて同じカードが返ってきた場合（新規0件）は即座に終了
         if newly_added == 0:
-            print("全ページの取得が完了しました。")
+            log("全ページの取得が完了しました。")
             break
 
         page += 1
-        time.sleep(0.2)
+        time.sleep(0.5)
 
     return cards
 
 
 def main():
+    log("=== 更新処理を開始します ===")
     today_str = get_today_jst_str()
     existing_map = load_existing_cards()
     is_initial_db = len(existing_map) < 1000
+    log(f"既存カードデータ数: {len(existing_map)}件")
 
-    print("公式DBから全カードのステータス・テキストを一括取得中...")
     latest_cards = fetch_all_cards_from_list()
 
     if len(latest_cards) < 10000:
-        print(f"エラー: 取得件数が少なすぎます ({len(latest_cards)}件)。既存データを保護するため終了します。")
+        log(f"エラー: 取得件数が少なすぎます ({len(latest_cards)}件)。既存データを保護するため終了します。")
         return
 
     merged_cards = []
@@ -351,12 +347,12 @@ def main():
         })
 
     merged_cards.sort(key=lambda x: int(x["id"]) if str(x["id"]).isdigit() else 0, reverse=True)
-    print(f"全カード数: {len(merged_cards)}件 / 今回新規追加: {new_count}件")
+    log(f"全カード数: {len(merged_cards)}件 / 今回新規追加: {new_count}件")
 
     with open(CARDS_JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(merged_cards, f, ensure_ascii=False, separators=(",", ":"))
 
-    print("cards.json の保存が完了しました！")
+    log("cards.json の保存が完了しました！")
 
 
 if __name__ == "__main__":
