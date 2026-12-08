@@ -14,6 +14,8 @@
   let favoriteIds = [];
   let currentTab = "latest"; // "latest" | "history" | "favorites" | "search"
   let expandedCardIds = new Set();
+  let userIsTouching = false;
+  let suppressAutoScrollUntil = 0;
 
   // DOM要素
   const headerDateEl = document.getElementById("header-update-date");
@@ -36,7 +38,7 @@
     await loadCardsData();
   });
 
-  // iOS Safari / PWA でキーボード表示時の勝手なスクロールを打ち消し、検索バーをキーボード直上に完全固定する
+  // キーボード表示中も検索バーをキーボード直上に固定しつつ、指でのスクロールは妨げない
   function updateFloatingBarPosition() {
     if (!bottomFloatingWrap) return;
     const vv = window.visualViewport;
@@ -53,14 +55,9 @@
 
     if (isKeyboardVisible) {
       document.body.classList.add("keyboard-open");
-
-      // iOSがfocus時に勝手に画面を下にスクロールさせた分を即座に0（最上部）へ戻す
-      if (window.scrollY !== 0 || vv.offsetTop !== 0) {
-        window.scrollTo(0, 0);
-      }
-
       const barHeight = bottomFloatingWrap.offsetHeight || 54;
-      const targetY = Math.max(8, vv.height - barHeight - 8);
+      // visualViewport の実際の表示位置（vv.offsetTop + vv.height）に合わせてキーボード直上に配置
+      const targetY = Math.max(8, vv.offsetTop + vv.height - barHeight - 8);
       bottomFloatingWrap.style.transform = `translate3d(0, ${Math.round(targetY)}px, 0)`;
     } else {
       document.body.classList.remove("keyboard-open");
@@ -68,12 +65,42 @@
     }
   }
 
+  // iOSのfocus時自動スクロールだけを打ち消す（指で触っている最中は動かさない）
+  function resetFocusJumpIfNeeded() {
+    if (userIsTouching) return;
+    if (Date.now() > suppressAutoScrollUntil) return;
+    if (window.scrollY !== 0) {
+      window.scrollTo(0, 0);
+    }
+  }
+
   function setupViewportPinning() {
+    // ユーザーが画面に指を触れたら手動スクロールとみなす
+    window.addEventListener("touchstart", () => {
+      userIsTouching = true;
+      suppressAutoScrollUntil = 0;
+    }, { passive: true });
+
+    window.addEventListener("touchend", () => {
+      userIsTouching = false;
+    }, { passive: true });
+
+    window.addEventListener("touchcancel", () => {
+      userIsTouching = false;
+    }, { passive: true });
+
     if (!window.visualViewport) return;
-    window.visualViewport.addEventListener("resize", updateFloatingBarPosition);
-    window.visualViewport.addEventListener("scroll", updateFloatingBarPosition);
+    window.visualViewport.addEventListener("resize", () => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    });
+    window.visualViewport.addEventListener("scroll", () => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    });
     window.addEventListener("scroll", () => {
       if (document.body.classList.contains("keyboard-open")) {
+        resetFocusJumpIfNeeded();
         updateFloatingBarPosition();
       }
     }, { passive: true });
@@ -162,7 +189,10 @@
   }
 
   function openSearchBar() {
+    // 検索バーを開いた直後のiOS勝手スクロール（約500ms間）だけをブロック
+    suppressAutoScrollUntil = Date.now() + 550;
     window.scrollTo(0, 0);
+
     if (floatingNavRow) floatingNavRow.classList.add("hidden");
     if (searchBarOverlay) searchBarOverlay.classList.remove("hidden");
     if (searchInputEl) {
@@ -173,14 +203,26 @@
       }
     }
     updateFloatingBarPosition();
-    requestAnimationFrame(updateFloatingBarPosition);
-    setTimeout(updateFloatingBarPosition, 50);
-    setTimeout(updateFloatingBarPosition, 120);
-    setTimeout(updateFloatingBarPosition, 250);
-    setTimeout(updateFloatingBarPosition, 450);
+    requestAnimationFrame(() => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    });
+    setTimeout(() => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    }, 80);
+    setTimeout(() => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    }, 250);
+    setTimeout(() => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    }, 450);
   }
 
   function closeSearchBar() {
+    suppressAutoScrollUntil = 0;
     if (searchInputEl) {
       searchInputEl.value = "";
       searchInputEl.blur();
@@ -230,15 +272,25 @@
     // 検索入力
     if (searchInputEl) {
       searchInputEl.addEventListener("focus", () => {
+        suppressAutoScrollUntil = Date.now() + 500;
         window.scrollTo(0, 0);
         updateFloatingBarPosition();
-        requestAnimationFrame(updateFloatingBarPosition);
-        setTimeout(updateFloatingBarPosition, 60);
-        setTimeout(updateFloatingBarPosition, 150);
-        setTimeout(updateFloatingBarPosition, 300);
+        requestAnimationFrame(() => {
+          resetFocusJumpIfNeeded();
+          updateFloatingBarPosition();
+        });
+        setTimeout(() => {
+          resetFocusJumpIfNeeded();
+          updateFloatingBarPosition();
+        }, 120);
+        setTimeout(() => {
+          resetFocusJumpIfNeeded();
+          updateFloatingBarPosition();
+        }, 300);
       });
 
       searchInputEl.addEventListener("blur", () => {
+        suppressAutoScrollUntil = 0;
         setTimeout(() => {
           document.body.classList.remove("keyboard-open");
           if (bottomFloatingWrap) {
@@ -256,6 +308,7 @@
           currentTab = "latest";
         }
         renderCurrentView();
+        // 新しい文字を入力したときだけ候補の1件目が見えるようトップに戻す
         window.scrollTo(0, 0);
         updateFloatingBarPosition();
         requestAnimationFrame(updateFloatingBarPosition);
@@ -277,6 +330,7 @@
         updateSearchClearVisibility();
         currentTab = "latest";
         renderCurrentView();
+        suppressAutoScrollUntil = Date.now() + 400;
         searchInputEl.focus({ preventScroll: true });
         window.scrollTo(0, 0);
         updateFloatingBarPosition();
