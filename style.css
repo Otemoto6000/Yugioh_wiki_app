@@ -2,10 +2,12 @@
   --bg-color: #161b22;
   --card-bg: #262c36;
   --card-border: #363d49;
+  --detail-bg: #1c2128;
   --nav-bg: rgba(34, 39, 46, 0.94);
   --nav-active: #373e47;
   --text-main: #f0f6fc;
   --text-sub: #8b949e;
+  --accent-blue: #58a6ff;
   --star-inactive: #8b949e;
   --star-active: #e3b341;
   --danger: #f85149;
@@ -61,6 +63,7 @@ body {
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.02em;
+  text-align: center;
 }
 
 .pill-btn {
@@ -85,7 +88,7 @@ body {
   flex: 1;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 8px 12px calc(92px + env(safe-area-inset-bottom)) 12px;
+  padding: 8px 14px calc(92px + env(safe-area-inset-bottom)) 14px;
 }
 
 .status-message {
@@ -153,18 +156,25 @@ body {
 
 .card-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 60px;
-  padding: 10px 12px;
+  flex-direction: column;
   background-color: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 6px;
+  overflow: hidden;
+}
+
+/* 左：カード名 / 右：逆三角ボタン＋星マーク の横並び */
+.card-main-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: 10px 10px 10px 14px;
   cursor: pointer;
   transition: background-color 0.1s;
 }
 
-.card-item:active {
+.card-main-row:active {
   background-color: #303642;
 }
 
@@ -175,7 +185,7 @@ body {
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--text-main);
@@ -191,11 +201,44 @@ body {
   text-overflow: ellipsis;
 }
 
+/* 右側アクション群（逆三角ボタン → お気に入り星） */
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.detail-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 17px;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s, color 0.15s, background-color 0.15s;
+}
+
+.detail-btn:active {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.detail-btn.active {
+  color: var(--accent-blue);
+  transform: rotate(180deg);
+}
+
 .star-btn, .delete-btn {
   background: none;
   border: none;
-  padding: 8px;
-  margin: -4px -4px -4px 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -216,12 +259,47 @@ body {
 }
 
 .delete-btn {
+  width: auto;
   color: var(--danger);
   font-size: 13px;
   font-weight: 700;
   background: rgba(248, 81, 73, 0.15);
   border-radius: 6px;
   padding: 6px 10px;
+}
+
+/* カード詳細テキストバナー */
+.card-detail-banner {
+  background-color: var(--detail-bg);
+  border-top: 1px solid var(--card-border);
+  padding: 10px 14px 12px 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.detail-meta {
+  font-weight: 700;
+  color: #79c0ff;
+  margin-bottom: 6px;
+}
+
+.detail-stats {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #c9d1d9;
+  margin-top: 6px;
+}
+
+.detail-text {
+  color: #e6edf3;
+}
+
+.detail-loading {
+  color: var(--text-sub);
+  font-size: 12.5px;
 }
 
 /* 下部フローティングナビゲーション */
@@ -291,23 +369,25 @@ body {
   flex-shrink: 0;
 }
 
-/* 検索入力バー（3要素が画面幅にピッタリ収まる設計） */
+/* 検索入力バー */
 .search-bar-container {
   position: fixed;
   bottom: calc(12px + env(safe-area-inset-bottom));
-  left: 12px;
-  right: 12px;
-  width: calc(100% - 24px);
+  left: 0;
+  right: 0;
+  width: 100%;
+  padding: 0 14px;
   z-index: 40;
-  display: flex;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
   align-items: center;
   gap: 8px;
   transition: bottom 0.08s ease-out;
 }
 
 .search-input-wrapper {
-  flex: 1;
-  min-width: 0; /* ここが重要！入力欄が右ボタンを押し出すのを防ぐ */
+  width: 100%;
+  min-width: 0;
   height: 48px;
   background-color: #21262d;
   border: 1px solid #484f58;
@@ -327,7 +407,7 @@ body {
 #search-input {
   flex: 1;
   width: 100%;
-  min-width: 0; /* iOS Safariのデフォルト最小幅を解除 */
+  min-width: 0;
   background: transparent;
   border: none;
   color: var(--text-main);
@@ -355,6 +435,7 @@ body {
 .circle-nav-btn {
   width: 48px;
   height: 48px;
+  padding: 0;
   border-radius: 24px;
   background-color: #21262d;
   border: 1px solid #484f58;
@@ -364,7 +445,6 @@ body {
   justify-content: center;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   cursor: pointer;
-  flex-shrink: 0;
 }
 
 .circle-nav-btn:active {
