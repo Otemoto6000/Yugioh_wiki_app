@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#161b22">
   <title>遊戯王Wikiリーダー</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <!-- 上部ヘッダー -->
@@ -18,7 +18,7 @@
     <button id="edit-btn" class="pill-btn hidden">編集</button>
   </header>
 
-  <!-- メインコンテンツエリア（ここだけが独立してスクロールする） -->
+  <!-- メインコンテンツエリア -->
   <main id="main-content" class="main-content">
     <div id="status-message" class="status-message">カードデータを読み込み中...</div>
     
@@ -35,7 +35,7 @@
     <ul id="card-list" class="card-list"></ul>
   </main>
 
-  <!-- 検索バー（画面下部に完全固定） -->
+  <!-- 検索バー（左：ホーム / 中央：検索バー / 右：確定チェック） -->
   <div id="search-bar-container" class="search-bar-container hidden">
     <button id="search-home-btn" class="circle-nav-btn" aria-label="ホームへ戻る">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
@@ -47,10 +47,14 @@
         <circle cx="11" cy="11" r="8"></circle>
         <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
       </svg>
-      <input type="text" id="search-input" placeholder="カード名・ふりがなを入力..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input type="text" id="search-input" placeholder="カード名・ふりがな..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <button id="clear-input-btn" class="clear-btn hidden" aria-label="クリア">×</button>
     </div>
-    <button id="close-search-btn" class="circle-nav-btn" aria-label="検索を閉じる">✕</button>
+    <button id="confirm-search-btn" class="circle-nav-btn confirm-btn" aria-label="入力確定">
+      <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+    </button>
   </div>
 
   <!-- 下部フローティングナビゲーション -->
@@ -85,6 +89,6 @@
   </nav>
 
   <script src="https://cdn.jsdelivr.net/npm/encoding-japanese@2.2.0/encoding.min.js"></script>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
