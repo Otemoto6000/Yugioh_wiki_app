@@ -172,9 +172,58 @@ body {
 
 .card-detail-meta {
   font-weight: 700;
-  color: var(--accent-blue);
+  line-height: 1.5;
   margin-bottom: 6px;
   word-break: break-word;
+}
+
+/* カード枠カラー（単色） */
+.frame-normal  { color: #FDE68A; } /* 通常モンスター */
+.frame-effect  { color: #F59E0B; } /* 効果モンスター */
+.frame-ritual  { color: #38BDF8; } /* 儀式モンスター */
+.frame-fusion  { color: #C084FC; } /* 融合モンスター */
+.frame-synchro { color: #F8FAFC; } /* シンクロモンスター */
+.frame-xyz     { color: #CBD5E1; } /* エクシーズモンスター */
+.frame-link    { color: #3B82F6; } /* リンクモンスター */
+.frame-spell   { color: #10B981; } /* 魔法カード */
+.frame-trap    { color: #EC4899; } /* 罠カード */
+
+/* ペンデュラム上部グラデーション（左：モンスター色 → 右：魔法色 #10B981） */
+.pendulum-grad {
+  display: inline-block;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+.pendulum-normal  { background-image: linear-gradient(90deg, #FDE68A 0%, #FDE68A 35%, #10B981 85%, #10B981 100%); }
+.pendulum-effect  { background-image: linear-gradient(90deg, #F59E0B 0%, #F59E0B 35%, #10B981 85%, #10B981 100%); }
+.pendulum-ritual  { background-image: linear-gradient(90deg, #38BDF8 0%, #38BDF8 35%, #10B981 85%, #10B981 100%); }
+.pendulum-fusion  { background-image: linear-gradient(90deg, #C084FC 0%, #C084FC 35%, #10B981 85%, #10B981 100%); }
+.pendulum-synchro { background-image: linear-gradient(90deg, #F8FAFC 0%, #F8FAFC 35%, #10B981 85%, #10B981 100%); }
+.pendulum-xyz     { background-image: linear-gradient(90deg, #CBD5E1 0%, #CBD5E1 35%, #10B981 85%, #10B981 100%); }
+
+/* 属性アイコンカラー（単色・グラデーションに優先上書き） */
+.attr-badge {
+  font-weight: 800;
+  -webkit-text-fill-color: currentColor;
+  background: none;
+}
+.attr-light  { color: #FACC15 !important; -webkit-text-fill-color: #FACC15 !important; } /* 光 */
+.attr-dark   { color: #A855F7 !important; -webkit-text-fill-color: #A855F7 !important; } /* 闇 */
+.attr-fire   { color: #EF4444 !important; -webkit-text-fill-color: #EF4444 !important; } /* 炎 */
+.attr-water  { color: #22D3EE !important; -webkit-text-fill-color: #22D3EE !important; } /* 水 */
+.attr-wind   { color: #4ADE80 !important; -webkit-text-fill-color: #4ADE80 !important; } /* 風 */
+.attr-earth  { color: #D97706 !important; -webkit-text-fill-color: #D97706 !important; } /* 地 */
+.attr-divine { color: #F59E0B !important; -webkit-text-fill-color: #F59E0B !important; } /* 神 */
+
+/* ペンデュラム本文内の見出し行 */
+.p-effect-header {
+  color: #10B981;
+  font-weight: 700;
+}
+.m-effect-header {
+  font-weight: 700;
 }
 
 .card-detail-body {
@@ -195,7 +244,7 @@ body {
   font-size: 0.85rem;
 }
 
-/* 下部フローティングナビ＆検索ボタン（unnamedデザイン復元） */
+/* 下部フローティングナビ＆検索ボタン */
 .bottom-floating-wrap {
   position: fixed;
   left: 0;
@@ -306,8 +355,16 @@ body {
 }
 
 .search-pill-icon {
-  font-size: 1rem;
-  opacity: 0.8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.search-pill-svg {
+  width: 20px;
+  height: 20px;
 }
 
 .search-input {
