@@ -80,7 +80,6 @@ def clean_html_block(raw_html):
 
 
 def extract_leaf_span(row_html, class_name):
-    """指定クラスの開始タグから、その直後の閉じタグ（</span> または </dd>）までだけをピンポイントで抜く"""
     m = re.search(
         rf'<(span|dd|p)\b[^>]*class="[^"]*\b{re.escape(class_name)}\b[^"]*"[^>]*>(.*?)</\1>',
         row_html,
@@ -92,12 +91,20 @@ def extract_leaf_span(row_html, class_name):
 
 
 def detect_spell_trap_type(row_html):
-    """魔法・罠カードの正確な種類（【通常魔法】【速攻魔法】【永続罠】など）を判定する"""
-    # 効果テキスト本文（box_card_text）を除いたヘッダー部分だけで判定する（テキスト中の「通常魔法」等の誤爆防止）
+    """魔法・罠カードの正確な種類を、タグ内テキスト・alt属性・画像ファイル名から判定する"""
+    # 効果テキスト本文（box_card_text）より前のヘッダー部分だけを対象にする
     header_html = re.split(r'class="[^"]*\bbox_card_text\b', row_html, maxsplit=1)[0]
-    header_text = clean_html_block(header_html)
 
-    # 1. 「速攻魔法」「永続罠」などの完成形がそのまま含まれる場合
+    # imgタグのalt属性やtitle属性もテキストとして展開する
+    header_with_alts = re.sub(
+        r'<img[^>]*?(?:alt|title)="([^"]+)"[^>]*>',
+        r" \1 ",
+        header_html,
+        flags=re.IGNORECASE,
+    )
+    header_text = clean_html_block(header_with_alts)
+
+    # 1. 完成形ワード（「速攻魔法」「永続罠」等）が直接ある場合
     m_full = re.search(
         r"(通常魔法|速攻魔法|永続魔法|装備魔法|フィールド魔法|儀式魔法|通常罠|永続罠|カウンター罠)",
         header_text,
@@ -105,14 +112,31 @@ def detect_spell_trap_type(row_html):
     if m_full:
         return f"【{m_full.group(1)}】"
 
-    # 2. 「魔法」「罠」と「速攻」「永続」等が離れて記載されている場合（公式DBの一覧仕様）
-    is_trap = bool(re.search(r"(?:^|\s)罠(?:\s|$)|icon_trap|trap_icon", header_html))
-    is_spell = bool(re.search(r"(?:^|\s)魔法(?:\s|$)|icon_spell|spell_icon", header_html))
+    # 2. 魔法か罠かの大分類を判定（テキスト・alt・画像名・クラス名）
+    is_trap = bool(
+        re.search(r"(?:^|[\s【/])罠(?:$|[\s】/])", header_text)
+        or re.search(r"attribute_icon_trap|icon_trap|/trap\b", header_html, re.IGNORECASE)
+    )
+    is_spell = bool(
+        re.search(r"(?:^|[\s【/])魔法(?:$|[\s】/])", header_text)
+        or re.search(r"attribute_icon_spell|icon_spell|/spell\b", header_html, re.IGNORECASE)
+    )
 
+    # 3. サブタイプ（速攻・永続・装備・フィールド・儀式・カウンター）をテキスト＆画像ファイル名から判定
     sub_type = ""
-    for st in ["速攻", "永続", "装備", "フィールド", "儀式", "カウンター"]:
-        if st in header_text:
-            sub_type = st
+    sub_patterns = [
+        ("速攻", r"速攻|quickplay|quick"),
+        ("永続", r"永続|continuous"),
+        ("装備", r"装備|equip"),
+        ("フィールド", r"フィールド|field"),
+        ("儀式", r"儀式|ritual"),
+        ("カウンター", r"カウンター|counter"),
+    ]
+    for label, pat in sub_patterns:
+        if re.search(pat, header_text, re.IGNORECASE) or re.search(
+            rf"(?:effect_icon_|icon_){pat}", header_html, re.IGNORECASE
+        ):
+            sub_type = label
             break
 
     if is_trap:
@@ -143,7 +167,7 @@ def parse_single_row_block(row_html):
         if m.group(1) in LINK_DIR_MAP:
             link_markers.add(LINK_DIR_MAP[m.group(1)])
 
-    # 各要素を自分の閉じタグまでで独立抽出
+    # 各要素を独立抽出
     attr_raw = extract_leaf_span(row_html, "box_card_attribute")
     level_raw = extract_leaf_span(row_html, "box_card_level_rank")
     link_raw = extract_leaf_span(row_html, "box_card_linkmarker")
@@ -152,7 +176,7 @@ def parse_single_row_block(row_html):
     def_raw = extract_leaf_span(row_html, "def_power")
     scale_raw = extract_leaf_span(row_html, "box_card_pen_scale")
 
-    # ペンデュラム効果（box_card_pen_effect から box_card_text の手前までを一気に抽出）
+    # ペンデュラム効果（box_card_pen_effect から box_card_text の手前まで）
     pen_effect_text = ""
     pen_m = re.search(
         r'class="[^"]*\bbox_card_pen_effect\b[^"]*"[^>]*>(.*?)(?=<(?:div|dd)\b[^>]*class="[^"]*\bbox_card_text\b)',
@@ -161,7 +185,6 @@ def parse_single_row_block(row_html):
     )
     if pen_m:
         pen_effect_text = clean_html_block(pen_m.group(1))
-        # 先頭に「ペンデュラム効果」というラベル文字が入っていたら除去
         pen_effect_text = re.sub(r"^ペンデュラム効果\s*", "", pen_effect_text).strip()
 
     # メイン効果テキスト（box_card_text）
@@ -173,7 +196,7 @@ def parse_single_row_block(row_html):
     card_text = clean_html_block(text_m.group(2)) if text_m else ""
     card_text = re.sub(r"^(?:モンスター効果|カードテキスト)\s*", "", card_text).strip()
 
-    # フォールバック抽出
+    # フォールバック抽出（モンスター用）
     if not attr_raw:
         m_attr = re.search(r"(光属性|闇属性|地属性|水属性|炎属性|風属性|神属性)", row_html)
         if m_attr:
@@ -299,6 +322,7 @@ def fetch_all_cards_from_list():
     page = 1
     rp = 100
     max_pages_guard = 180
+    logged_spell_sample = False
 
     while page <= max_pages_guard:
         params = {
@@ -330,8 +354,9 @@ def fetch_all_cards_from_list():
             if formatted:
                 cards[formatted["id"]] = formatted
                 parsed_in_page += 1
-                if page == 1 and parsed_in_page <= 2:
-                    log(f"  [サンプル] {formatted['name']} / meta:{formatted['meta']} / stats:{formatted['stats']}")
+                if not logged_spell_sample and not formatted["stats"]:
+                    log(f"  [魔法・罠サンプル] {formatted['name']} / meta:{formatted['meta']}")
+                    logged_spell_sample = True
 
         newly_added = len(cards) - prev_total
         log(f"取得 page {page}: ブロック{len(row_blocks)}件 / 解析{parsed_in_page}件 / 新規{newly_added}件 (累計 {len(cards)}件)")
