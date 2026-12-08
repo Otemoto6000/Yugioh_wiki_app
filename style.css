@@ -1,0 +1,354 @@
+:root {
+  --bg-color: #161b22;
+  --card-bg: #262c36;
+  --card-border: #363d49;
+  --nav-bg: rgba(34, 39, 46, 0.92);
+  --nav-active: #373e47;
+  --text-main: #f0f6fc;
+  --text-sub: #8b949e;
+  --star-inactive: #8b949e;
+  --star-active: #e3b341;
+  --danger: #f85149;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-color);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+  overscroll-behavior-y: none;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: calc(95px + env(safe-area-inset-bottom));
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* 上部ヘッダー */
+.top-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 54px;
+  padding: 0 16px;
+  background-color: rgba(22, 27, 34, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.header-spacer {
+  width: 64px;
+}
+
+.top-header h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.pill-btn {
+  width: 64px;
+  height: 34px;
+  border-radius: 17px;
+  border: 1px solid var(--card-border);
+  background-color: var(--card-bg);
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pill-btn.editing {
+  background-color: #388bfd;
+  border-color: #388bfd;
+}
+
+/* メインエリア */
+.main-content {
+  padding: 8px 12px;
+}
+
+.status-message {
+  text-align: center;
+  color: var(--text-sub);
+  padding: 40px 16px;
+  font-size: 14px;
+}
+
+/* 「〇〇でWiki検索」ボタン */
+.direct-wiki-card {
+  position: relative;
+  width: 100%;
+  min-height: 56px;
+  margin-bottom: 18px;
+  padding: 14px 20px 14px 44px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  color: var(--text-main);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.direct-wiki-card:active {
+  opacity: 0.8;
+}
+
+.web-ribbon {
+  position: absolute;
+  top: 7px;
+  left: -22px;
+  width: 76px;
+  background-color: #21262d;
+  color: #58a6ff;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  transform: rotate(-45deg);
+  padding: 2px 0;
+  border-bottom: 1px solid #30363d;
+}
+
+.section-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-sub);
+  margin: 0 0 8px 4px;
+}
+
+/* カードリスト */
+.card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: 10px 12px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.1s;
+}
+
+.card-item:active {
+  background-color: #303642;
+}
+
+.card-info {
+  flex: 1;
+  min-width: 0;
+  padding-right: 8px;
+}
+
+.card-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.card-ruby {
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.star-btn, .delete-btn {
+  background: none;
+  border: none;
+  padding: 8px;
+  margin: -4px -4px -4px 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.star-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--star-inactive);
+  transition: transform 0.15s, fill 0.15s;
+}
+
+.star-btn.active svg {
+  fill: var(--star-active);
+  transform: scale(1.1);
+}
+
+.delete-btn {
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(248, 81, 73, 0.15);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+/* 下部フローティングナビゲーション */
+.bottom-nav {
+  position: fixed;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: 14px;
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nav-pill {
+  flex: 1;
+  height: 62px;
+  background-color: var(--nav-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 31px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.nav-item {
+  flex: 1;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  border-radius: 27px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nav-item.active {
+  background-color: var(--nav-active);
+  color: var(--text-main);
+}
+
+.search-fab {
+  width: 62px;
+  height: 62px;
+  border-radius: 31px;
+  background-color: var(--nav-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* 検索入力バー */
+.search-bar-container {
+  position: fixed;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: 12px;
+  right: 12px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-input-wrapper {
+  flex: 1;
+  height: 50px;
+  background-color: #21262d;
+  border: 1px solid #484f58;
+  border-radius: 25px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.search-icon {
+  color: var(--text-sub);
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+#search-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  font-size: 16px; /* 16px以上にするとiOSで自動ズームしない */
+  outline: none;
+  min-width: 0;
+}
+
+.clear-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  border: none;
+  background-color: #6e7681;
+  color: #161b22;
+  font-size: 14px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-left: 6px;
+}
+
+.close-search-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: 25px;
+  background-color: #21262d;
+  border: 1px solid #484f58;
+  color: var(--text-main);
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  flex-shrink: 0;
+}
