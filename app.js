@@ -34,17 +34,37 @@ function normalizeText(str) {
     .toLowerCase();
 }
 
-// 遊戯王Wikiのページを開く（EUC-JPのWiki仕様に合わせ、確実に飛べるWiki内検索または記事URLへ遷移）
+// 文字列を遊戯王Wiki用のEUC-JPパーセントエンコードに変換する関数
+function encodeToWikiEucJp(str) {
+  if (typeof Encoding === "undefined") {
+    return encodeURIComponent(str);
+  }
+  const unicodeArray = Encoding.stringToCode(str);
+  const eucjpArray = Encoding.convert(unicodeArray, {
+    to: "EUCJP",
+    from: "UNICODE"
+  });
+  return Encoding.urlEncode(eucjpArray);
+}
+
+// 遊戯王Wikiの個別カードページへ直接ジャンプする
 function openYugiohWiki(cardName) {
-  // 履歴に追加
   addToHistory(cardName);
 
-  // 遊戯王カードWikiの検索・ページ遷移URL（ブラウザで直接開くことでCloudflareを回避）
-  // 遊戯王Wikiは記事URLがEUC-JPエンコードのため、UTF-8対応のWiki内検索/直接ジャンプURLを使用
-  const encodedQuery = encodeURIComponent(cardName);
-  const wikiUrl = `https://yugioh-wiki.net/index.php?cmd=search&word=${encodedQuery}&type=AND`;
-  
+  // 遊戯王Wikiの記事タイトル形式「《カード名》」をEUC-JPに変換して直接アクセス
+  const wikiPageTitle = `《${cardName}》`;
+  const encodedTitle = encodeToWikiEucJp(wikiPageTitle);
+  const wikiUrl = `https://yugioh-wiki.net/index.php?${encodedTitle}`;
+
   window.open(wikiUrl, "_blank", "noopener,noreferrer");
+}
+
+// 上部の「〇〇 でWiki検索」ボタン用（キーワード検索ページを開く）
+function searchYugiohWiki(query) {
+  const encodedQuery = encodeToWikiEucJp(query);
+  const wikiSearchUrl = `https://yugioh-wiki.net/index.php?cmd=search&word=${encodedQuery}&type=AND`;
+
+  window.open(wikiSearchUrl, "_blank", "noopener,noreferrer");
 }
 
 // 履歴に追加（最大50件）
@@ -90,7 +110,6 @@ function renderList() {
     pageTitle.textContent = "最新の15件";
     editBtn.classList.add("hidden");
     searchExtras.classList.add("hidden");
-    // 公式DBは新しいカードが先頭または末尾にあるため、先頭15件を表示
     targetCards = allCards.slice(0, 15);
   } else if (currentTab === "history") {
     pageTitle.textContent = "履歴";
@@ -118,7 +137,6 @@ function renderList() {
     directWikiText.textContent = `${rawQuery} でWiki検索`;
 
     const normQuery = normalizeText(rawQuery);
-    // 前方一致を優先し、次に部分一致（最大60件まで表示して爆速維持）
     const prefixMatches = [];
     const partialMatches = [];
 
@@ -244,7 +262,7 @@ clearInputBtn.addEventListener("click", () => {
 // 「〇〇でWiki検索」ボタン
 directWikiBtn.addEventListener("click", () => {
   const q = searchInput.value.trim();
-  if (q) openYugiohWiki(q);
+  if (q) searchYugiohWiki(q);
 });
 
 // 初期データ読み込み（キャッシュ優先＋裏側で最新JSON取得）
@@ -259,7 +277,6 @@ async function init() {
   }
 
   try {
-    // 毎日自動更新されるcards.jsonをネットワークから取得
     const res = await fetch(`./cards.json?t=${Date.now()}`);
     if (!res.ok) throw new Error("JSON fetch failed");
     const freshCards = await res.json();
