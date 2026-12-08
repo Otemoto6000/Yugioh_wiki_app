@@ -1,9 +1,9 @@
 :root {
-  --bg-main: #13171c;
+  --bg-main: #121519;
   --bg-card: #1e2329;
   --bg-card-hover: #252b33;
   --bg-detail: #171b20;
-  --bg-pill: rgba(30, 35, 41, 0.92);
+  --bg-pill: rgba(30, 35, 41, 0.94);
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #f1f5f9;
@@ -40,40 +40,26 @@ body {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(19, 23, 28, 0.88);
+  background: rgba(18, 21, 25, 0.92);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-subtle);
   padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px;
 }
 
-.header-inner {
+.header-update-date {
   max-width: 680px;
   margin: 0 auto;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.app-title {
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--text-primary);
-}
-
-.header-date {
-  font-size: 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
   color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 /* メインコンテンツ */
 .main-content {
   max-width: 680px;
   margin: 0 auto;
-  padding: 12px 14px calc(env(safe-area-inset-bottom, 0px) + 96px);
+  padding: 12px 14px calc(env(safe-area-inset-bottom, 0px) + 100px);
   min-height: 100dvh;
 }
 
@@ -224,40 +210,40 @@ body {
    カードフレーム色分け（ダーク背景 #1E2329 最適化）
    ========================================= */
 .frame-normal {
-  color: #f3d078; /* 通常モンスター（黄土色） */
+  color: #f3d078;
 }
 
 .frame-effect {
-  color: #f59e56; /* 効果モンスター（茶橙色） */
+  color: #f59e56;
 }
 
 .frame-ritual {
-  color: #6ea8fe; /* 儀式モンスター（青色） */
+  color: #6ea8fe;
 }
 
 .frame-fusion {
-  color: #c084fc; /* 融合モンスター（紫色） */
+  color: #c084fc;
 }
 
 .frame-synchro {
-  color: #f8fafc; /* シンクロモンスター（白色） */
+  color: #f8fafc;
 }
 
 .frame-xyz {
-  color: #a1a1aa; /* エクシーズモンスター（黒銀色） */
+  color: #a1a1aa;
   text-shadow: 0 0 1px rgba(255, 255, 255, 0.25);
 }
 
 .frame-link {
-  color: #38bdf8; /* リンクモンスター（濃青色） */
+  color: #38bdf8;
 }
 
 .frame-spell {
-  color: #2dd4bf; /* 魔法カード（青緑色） */
+  color: #2dd4bf;
 }
 
 .frame-trap {
-  color: #f472b6; /* 罠カード（赤紫色） */
+  color: #f472b6;
 }
 
 /* =========================================
@@ -268,31 +254,31 @@ body {
 }
 
 .attr-light {
-  color: #fde047 !important; /* 光属性 */
+  color: #fde047 !important;
 }
 
 .attr-dark {
-  color: #d8b4fe !important; /* 闇属性 */
+  color: #d8b4fe !important;
 }
 
 .attr-fire {
-  color: #fb7185 !important; /* 炎属性 */
+  color: #fb7185 !important;
 }
 
 .attr-water {
-  color: #38bdf8 !important; /* 水属性 */
+  color: #38bdf8 !important;
 }
 
 .attr-wind {
-  color: #4ade80 !important; /* 風属性 */
+  color: #4ade80 !important;
 }
 
 .attr-earth {
-  color: #d6a26c !important; /* 地属性 */
+  color: #d6a26c !important;
 }
 
 .attr-divine {
-  color: #fbbf24 !important; /* 神属性 */
+  color: #fbbf24 !important;
 }
 
 /* =========================================
@@ -307,7 +293,6 @@ body {
   color: transparent;
 }
 
-/* グラデーション内の属性文字だけは本来の属性色で表示 */
 .pendulum-grad .attr-badge {
   -webkit-text-fill-color: currentColor;
 }
@@ -352,9 +337,9 @@ body {
 }
 
 /* =========================================
-   下部フローティングナビ＆検索バー
+   下部フローティングナビ＆検索バー（index.html 準拠）
    ========================================= */
-.floating-nav-container {
+.bottom-floating-wrap {
   position: fixed;
   left: 0;
   right: 0;
@@ -364,59 +349,70 @@ body {
   pointer-events: none;
 }
 
-/* キーボード表示中は bottom を無効化し、JSの transform で完全固定する */
-body.keyboard-open .floating-nav-container {
+/* キーボード表示中は bottom を無効化し、JSの transform でキーボード直上に完全固定する */
+body.keyboard-open .bottom-floating-wrap {
   top: 0 !important;
   bottom: auto !important;
   transition: none !important;
 }
 
-.floating-nav-row,
-.search-bar-overlay {
+.floating-nav-row {
   max-width: 680px;
   margin: 0 auto;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   pointer-events: auto;
 }
 
-/* タブピルバー */
-.nav-pill-group {
+.floating-nav-pill {
   flex: 1;
   display: flex;
   align-items: center;
+  justify-content: space-around;
   background: var(--bg-pill);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-strong);
   border-radius: 999px;
-  padding: 4px;
+  padding: 5px 6px;
   box-shadow: var(--shadow-floating);
 }
 
 .nav-tab-btn {
   flex: 1;
-  height: 40px;
+  min-width: 0;
+  height: 44px;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 0.85rem;
+  font-size: 0.72rem;
   font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
+.nav-svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
 .nav-tab-btn.active {
-  background: rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.12);
   color: var(--text-primary);
 }
 
-/* 右下虫眼鏡ボタン */
-.search-open-btn {
-  width: 50px;
-  height: 50px;
+.search-circle-btn {
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   border: 1px solid var(--border-strong);
   background: var(--bg-pill);
@@ -431,14 +427,30 @@ body.keyboard-open .floating-nav-container {
   box-shadow: var(--shadow-floating);
 }
 
-.search-open-btn:active {
+.search-svg {
+  width: 22px;
+  height: 22px;
+}
+
+.search-circle-btn:active {
   transform: scale(0.94);
 }
 
-/* 検索バー展開時 */
-.search-input-pill {
+/* =========================================
+   検索バー展開時
+   ========================================= */
+.search-bar-overlay {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.search-pill-box {
   flex: 1;
-  height: 50px;
+  height: 54px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -451,11 +463,16 @@ body.keyboard-open .floating-nav-container {
   box-shadow: var(--shadow-floating);
 }
 
-.search-icon-inline {
+.search-pill-icon {
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+}
+
+.search-pill-svg {
+  width: 18px;
+  height: 18px;
 }
 
 .search-input {
@@ -464,8 +481,15 @@ body.keyboard-open .floating-nav-container {
   border: none;
   background: transparent;
   color: var(--text-primary);
-  font-size: 16px; /* iOSの自動ズーム防止のため16px固定 */
+  font-size: 16px;
   outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .search-input::placeholder {
@@ -479,6 +503,7 @@ body.keyboard-open .floating-nav-container {
   border: none;
   background: rgba(255, 255, 255, 0.12);
   color: var(--text-secondary);
+  font-size: 0.78rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -486,15 +511,16 @@ body.keyboard-open .floating-nav-container {
   cursor: pointer;
 }
 
-.search-close-btn {
-  width: 50px;
-  height: 50px;
+.search-close-circle {
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   border: 1px solid var(--border-strong);
   background: var(--bg-pill);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   color: var(--text-primary);
+  font-size: 1.05rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -503,6 +529,6 @@ body.keyboard-open .floating-nav-container {
   box-shadow: var(--shadow-floating);
 }
 
-.search-close-btn:active {
+.search-close-circle:active {
   transform: scale(0.94);
 }
