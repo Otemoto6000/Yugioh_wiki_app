@@ -31,10 +31,8 @@ function updateSearchBarPosition() {
     const vv = window.visualViewport;
     const keyboardHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
     if (keyboardHeight > 50) {
-      // キーボードが開いている時はキーボードの真上に配置
       searchBarContainer.style.bottom = `${keyboardHeight + 8}px`;
     } else {
-      // キーボードが閉じている時は画面最下部に配置
       searchBarContainer.style.bottom = "";
     }
   }
@@ -131,7 +129,10 @@ function renderList() {
     pageTitle.textContent = "最新の15件";
     editBtn.classList.add("hidden");
     searchExtras.classList.add("hidden");
-    targetCards = allCards.slice(0, 15);
+    // 公式IDが大きい順（新しく追加されたカード順）にソートして上位15件を取得
+    targetCards = [...allCards]
+      .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0))
+      .slice(0, 15);
   } else if (currentTab === "history") {
     pageTitle.textContent = "履歴";
     editBtn.classList.remove("hidden");
