@@ -375,11 +375,11 @@
       .trim();
   }
 
-  // カード種別の判定
+  // カード種別の判定（魔法使い族と魔法カードを正確に区別）
   function detectFrameType(meta) {
     if (!meta) return "effect";
-    if (meta.includes("魔法")) return "spell";
-    if (meta.includes("罠")) return "trap";
+    if (/魔法】/.test(meta)) return "spell";
+    if (/罠】/.test(meta)) return "trap";
     if (meta.includes("リンク")) return "link";
     if (meta.includes("エクシーズ")) return "xyz";
     if (meta.includes("シンクロ")) return "synchro";
