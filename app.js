@@ -92,6 +92,12 @@
       let latestDate = "";
       for (const c of allCards) {
         c.id = String(c.id);
+        // 検索高速化のため正規化済み文字列を事前キャッシュ
+        c._normName = normalizeQuery(c.name);
+        c._normRuby = normalizeQuery(c.ruby);
+        c._normText = normalizeQuery(c.text);
+        c._rawTextLower = (c.text || "").normalize("NFKC").toLowerCase();
+
         cardMap.set(c.id, c);
         if (c.added_date && c.added_date > latestDate) {
           latestDate = c.added_date;
@@ -230,25 +236,47 @@
     const normQ = normalizeQuery(query);
     if (!normQ) return [];
 
-    const prefixMatches = [];
-    const partialMatches = [];
+    // スペース区切りのAND検索にも対応（例: "アルバス 融合"）
+    const rawTokens = query.trim().split(/\s+/).filter(Boolean);
+    const normTokens = rawTokens.map(normalizeQuery).filter(Boolean);
+    if (normTokens.length === 0) return [];
+
+    const exactBracketTerm = `「${query.trim().normalize("NFKC").toLowerCase()}」`;
+
+    const namePrefixMatches = [];
+    const namePartialMatches = [];
+    const textQuotedMatches = [];
+    const textPartialMatches = [];
 
     for (const card of allCards) {
-      const normName = normalizeQuery(card.name);
-      const normRuby = normalizeQuery(card.ruby);
+      const nName = card._normName || "";
+      const nRuby = card._normRuby || "";
+      const nText = card._normText || "";
 
-      if (normName.startsWith(normQ) || normRuby.startsWith(normQ)) {
-        prefixMatches.push(card);
-      } else if (normName.includes(normQ) || normRuby.includes(normQ)) {
-        partialMatches.push(card);
-      }
+      // 全キーワードが「カード名・ルビ・効果テキスト」のいずれかに含まれているか判定
+      const allMatched = normTokens.every(
+        (tk) => nName.includes(tk) || nRuby.includes(tk) || nText.includes(tk)
+      );
+      if (!allMatched) continue;
 
-      if (prefixMatches.length + partialMatches.length >= MAX_SEARCH_RESULTS * 2) {
-        break;
+      if (normTokens.length === 1 && (nName.startsWith(normQ) || nRuby.startsWith(normQ))) {
+        namePrefixMatches.push(card);
+      } else if (normTokens.every((tk) => nName.includes(tk) || nRuby.includes(tk))) {
+        namePartialMatches.push(card);
+      } else if (normTokens.length === 1 && card._rawTextLower && card._rawTextLower.includes(exactBracketTerm)) {
+        // テキスト内に「アルバスの落胤」のようにカギカッコ付きで明記されているカードを優先
+        textQuotedMatches.push(card);
+      } else {
+        textPartialMatches.push(card);
       }
     }
 
-    return [...prefixMatches, ...partialMatches].slice(0, MAX_SEARCH_RESULTS);
+    return [
+      ...namePrefixMatches,
+      ...namePartialMatches,
+      ...textQuotedMatches,
+      ...textPartialMatches,
+    ].slice(0, MAX_SEARCH_RESULTS);
   }
 
   function renderCurrentView() {
