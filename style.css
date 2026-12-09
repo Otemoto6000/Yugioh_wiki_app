@@ -29,6 +29,19 @@ body {
   min-height: 100dvh;
 }
 
+/* キーボード表示中は外枠を固定し、iOSのvisualViewportズレを完全に防ぐ */
+body.keyboard-open {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .hidden {
   display: none !important;
 }
@@ -73,6 +86,22 @@ body {
   max-width: 680px;
   margin: 0 auto;
   padding: 12px 12px calc(104px + env(safe-area-inset-bottom));
+}
+
+/* キーボード表示中はメイン領域だけを独立スクロールさせる */
+body.keyboard-open .app-main {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  max-width: 680px;
+  margin: 0 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding-top: calc(56px + env(safe-area-inset-top));
+  padding-bottom: 140px;
 }
 
 .status-message {
@@ -476,8 +505,10 @@ body.keyboard-open .bottom-floating-wrap {
 .search-bar-overlay svg,
 .search-bar-icon svg,
 .search-overlay-icon {
+  display: block;
   width: 18px !important;
   height: 18px !important;
+  align-self: center;
   flex-shrink: 0;
   color: var(--text-sub);
 }
@@ -486,6 +517,10 @@ body.keyboard-open .bottom-floating-wrap {
   color: var(--text-sub);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  align-self: center;
+  height: 18px;
+  line-height: 0;
   flex-shrink: 0;
 }
 
