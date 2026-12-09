@@ -1,16 +1,16 @@
 :root {
-  --bg-page: #e5e7eb;
-  --bg-card: #f3f4f6;
-  --bg-header: rgba(229, 231, 235, 0.92);
-  --text-main: #1f2937;
-  --text-sub: #4b5563;
+  --bg-page: #14171a;
+  --bg-card: #1e2328;
+  --bg-header: rgba(20, 23, 26, 0.92);
+  --text-main: #f3f4f6;
+  --text-sub: #9ca3af;
   --text-muted: #6b7280;
-  --border-color: #d1d5db;
-  --accent-blue: #374151;
-  --accent-blue-soft: #e5e7eb;
-  --star-active: #f59e0b;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-float: 0 8px 24px rgba(17, 24, 39, 0.16);
+  --border-color: #2c333a;
+  --accent-blue: #60a5fa;
+  --accent-blue-soft: rgba(96, 165, 250, 0.16);
+  --star-active: #fbbf24;
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.25);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
 * {
@@ -100,8 +100,8 @@ body {
 }
 
 .card-item.expanded {
-  background: #f9fafb;
-  border-color: #9ca3af;
+  background: #22272d;
+  border-color: #3b444e;
 }
 
 .card-main-row {
@@ -121,7 +121,7 @@ body {
 }
 
 .card-info-area:active {
-  opacity: 0.65;
+  opacity: 0.7;
 }
 
 .card-title {
@@ -165,17 +165,17 @@ body {
 }
 
 .card-action-btn:active {
-  background-color: #e5e7eb;
+  background-color: #2d343c;
 }
 
 .expand-btn.active {
-  color: var(--text-main);
-  background-color: #e5e7eb;
+  color: var(--accent-blue);
+  background-color: var(--accent-blue-soft);
 }
 
 .fav-btn {
   font-size: 18px;
-  color: #9ca3af;
+  color: #525c68;
 }
 
 .fav-btn.active {
@@ -184,12 +184,12 @@ body {
 
 /* カード詳細パネル（▼展開時） */
 .card-detail-panel {
-  border-top: 1px solid #e5e7eb;
-  background-color: #eceef1;
+  border-top: 1px solid #2c333a;
+  background-color: #191d22;
   padding: 12px 14px 14px;
   font-size: 13px;
   line-height: 1.65;
-  color: #1f2937;
+  color: #e5e7eb;
 }
 
 .card-detail-meta {
@@ -198,7 +198,7 @@ body {
   margin-bottom: 8px;
   padding: 6px 10px;
   border-radius: 7px;
-  background-color: #e2e5e9;
+  background-color: #232830;
   line-height: 1.5;
   word-break: break-word;
 }
@@ -208,16 +208,16 @@ body {
   word-break: break-word;
   font-size: 13px;
   line-height: 1.68;
-  color: #1f2937;
+  color: #e5e7eb;
 }
 
 .card-detail-stats {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px dashed #cbd5e1;
+  border-top: 1px dashed #323942;
   font-weight: 700;
   font-size: 12.5px;
-  color: #374151;
+  color: #cbd5e1;
 }
 
 .card-detail-empty {
@@ -225,41 +225,41 @@ body {
   font-size: 12px;
 }
 
-/* カード枠カラーリング（テキスト色） */
+/* カード枠カラーリング（ダーク背景で映えるテキスト色） */
 .frame-normal {
-  color: #a67c2e;
+  color: #facc15;
 }
 
 .frame-effect {
-  color: #b85d19;
+  color: #fb923c;
 }
 
 .frame-ritual {
-  color: #2f5fa8;
+  color: #60a5fa;
 }
 
 .frame-fusion {
-  color: #7c3aed;
+  color: #c084fc;
 }
 
 .frame-synchro {
-  color: #475569;
+  color: #f1f5f9;
 }
 
 .frame-xyz {
-  color: #111827;
+  color: #94a3b8;
 }
 
 .frame-link {
-  color: #026aa7;
+  color: #38bdf8;
 }
 
 .frame-spell {
-  color: #0d8a72;
+  color: #34d399;
 }
 
 .frame-trap {
-  color: #b82973;
+  color: #f472b6;
 }
 
 /* ペンデュラムグラデーション */
@@ -272,34 +272,34 @@ body {
 }
 
 .pendulum-normal {
-  background-image: linear-gradient(90deg, #a67c2e 0%, #a67c2e 45%, #0d8a72 75%, #0d8a72 100%);
+  background-image: linear-gradient(90deg, #facc15 0%, #facc15 45%, #34d399 75%, #34d399 100%);
 }
 
 .pendulum-effect {
-  background-image: linear-gradient(90deg, #b85d19 0%, #b85d19 45%, #0d8a72 75%, #0d8a72 100%);
+  background-image: linear-gradient(90deg, #fb923c 0%, #fb923c 45%, #34d399 75%, #34d399 100%);
 }
 
 .pendulum-ritual {
-  background-image: linear-gradient(90deg, #2f5fa8 0%, #2f5fa8 45%, #0d8a72 75%, #0d8a72 100%);
+  background-image: linear-gradient(90deg, #60a5fa 0%, #60a5fa 45%, #34d399 75%, #34d399 100%);
 }
 
 .pendulum-fusion {
-  background-image: linear-gradient(90deg, #7c3aed 0%, #7c3aed 45%, #0d8a72 75%, #0d8a72 100%);
+  background-image: linear-gradient(90deg, #c084fc 0%, #c084fc 45%, #34d399 75%, #34d399 100%);
 }
 
 .pendulum-synchro {
-  background-image: linear-gradient(90deg, #475569 0%, #475569 45%, #0d8a72 75%, #0d8a72 100%);
+  background-image: linear-gradient(90deg, #f1f5f9 0%, #f1f5f9 45%, #34d399 75%, #34d399 100%);
 }
 
 .pendulum-xyz {
-  background-image: linear-gradient(90deg, #111827 0%, #111827 45%, #0d8a72 75%, #0d8a72 100%);
+  background-image: linear-gradient(90deg, #94a3b8 0%, #94a3b8 45%, #34d399 75%, #34d399 100%);
 }
 
 /* 属性バッジ（グラデーション内でも単色優先上書き） */
 .attr-badge {
   display: inline-block;
   font-weight: 800;
-  padding: 0 3px;
+  padding: 0 4px;
   border-radius: 4px;
   background-clip: border-box !important;
   -webkit-background-clip: border-box !important;
@@ -307,44 +307,44 @@ body {
 }
 
 .attr-light {
-  color: #a16207 !important;
-  background-color: #fef9c3;
+  color: #fde047 !important;
+  background-color: rgba(250, 204, 21, 0.18);
 }
 
 .attr-dark {
-  color: #6b21a8 !important;
-  background-color: #f3e8ff;
+  color: #d8b4fe !important;
+  background-color: rgba(192, 132, 252, 0.2);
 }
 
 .attr-fire {
-  color: #dc2626 !important;
-  background-color: #fee2e2;
+  color: #fca5a5 !important;
+  background-color: rgba(248, 113, 113, 0.2);
 }
 
 .attr-water {
-  color: #0284c7 !important;
-  background-color: #e0f2fe;
+  color: #7dd3fc !important;
+  background-color: rgba(56, 189, 248, 0.2);
 }
 
 .attr-wind {
-  color: #15803d !important;
-  background-color: #dcfce7;
+  color: #86efac !important;
+  background-color: rgba(74, 222, 128, 0.2);
 }
 
 .attr-earth {
-  color: #854d0e !important;
-  background-color: #fef3c7;
+  color: #fdba74 !important;
+  background-color: rgba(251, 146, 60, 0.2);
 }
 
 .attr-divine {
-  color: #b45309 !important;
-  background-color: #ffedd5;
+  color: #fcd34d !important;
+  background-color: rgba(251, 191, 36, 0.22);
 }
 
 .p-effect-header {
   display: inline-block;
   font-weight: 700;
-  color: #0d8a72;
+  color: #34d399;
 }
 
 .m-effect-header {
@@ -383,10 +383,10 @@ body.keyboard-open .bottom-floating-wrap {
   pointer-events: auto;
   flex: 1;
   height: 54px;
-  background: rgba(243, 244, 246, 0.94);
+  background: rgba(34, 39, 45, 0.94);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(209, 213, 219, 0.95);
+  border: 1px solid rgba(59, 68, 78, 0.9);
   border-radius: 999px;
   box-shadow: var(--shadow-float);
   display: flex;
@@ -422,7 +422,7 @@ body.keyboard-open .bottom-floating-wrap {
 }
 
 .nav-tab-btn.active {
-  background: #374151;
+  background: #363e47;
   color: #ffffff;
 }
 
@@ -431,8 +431,8 @@ body.keyboard-open .bottom-floating-wrap {
   width: 54px;
   height: 54px;
   border-radius: 50%;
-  border: 1px solid rgba(209, 213, 219, 0.95);
-  background: rgba(243, 244, 246, 0.94);
+  border: 1px solid rgba(59, 68, 78, 0.9);
+  background: rgba(34, 39, 45, 0.94);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow-float);
@@ -459,10 +459,10 @@ body.keyboard-open .bottom-floating-wrap {
   max-width: 680px;
   margin: 0 auto;
   height: 54px;
-  background: rgba(243, 244, 246, 0.97);
+  background: rgba(34, 39, 45, 0.97);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(156, 163, 175, 0.95);
+  border: 1px solid rgba(75, 85, 99, 0.95);
   border-radius: 999px;
   box-shadow: var(--shadow-float);
   display: flex;
@@ -505,7 +505,7 @@ body.keyboard-open .bottom-floating-wrap {
   height: 32px;
   border: none;
   border-radius: 50%;
-  background: #e5e7eb;
+  background: #2c333a;
   color: var(--text-sub);
   font-size: 13px;
   font-weight: 700;
@@ -517,6 +517,6 @@ body.keyboard-open .bottom-floating-wrap {
 }
 
 .search-close-btn {
-  background: #374151;
+  background: #4b5563;
   color: #ffffff;
 }
