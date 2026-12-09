@@ -16,7 +16,6 @@
   let expandedCardIds = new Set();
   let userIsTouching = false;
   let suppressAutoScrollUntil = 0;
-  let touchStartY = 0;
 
   // DOM要素
   const headerDateEl = document.getElementById("header-update-date");
@@ -39,7 +38,7 @@
     await loadCardsData();
   });
 
-  // キーボード表示中も検索バーをキーボード直上に1pxも動かさず固定する
+  // キーボード表示中も検索バーをキーボード直上に固定しつつ、指でのスクロールは妨げない
   function updateFloatingBarPosition() {
     if (!bottomFloatingWrap) return;
     const vv = window.visualViewport;
@@ -57,8 +56,7 @@
     if (isKeyboardVisible) {
       document.body.classList.add("keyboard-open");
       const barHeight = bottomFloatingWrap.offsetHeight || 54;
-      // vv.offsetTop を足さず純粋な可視高さ（vv.height）基準にすることで、スクロール初動の跳ね返りを完全に防ぐ
-      const targetY = Math.max(8, vv.height - barHeight - 8);
+      const targetY = Math.max(8, vv.offsetTop + vv.height - barHeight - 8);
       bottomFloatingWrap.style.transform = `translate3d(0, ${Math.round(targetY)}px, 0)`;
     } else {
       document.body.classList.remove("keyboard-open");
@@ -76,33 +74,17 @@
   }
 
   function setupViewportPinning() {
-    window.addEventListener("touchstart", (e) => {
+    window.addEventListener("touchstart", () => {
       userIsTouching = true;
       suppressAutoScrollUntil = 0;
-      if (e.touches && e.touches.length > 0) {
-        touchStartY = e.touches[0].clientY;
-      }
     }, { passive: true });
-
-    // キーボード表示中に最上部からさらに上へオーバースクロール（バウンス）してiOSの窓ズレが起きるのを防ぐ
-    window.addEventListener("touchmove", (e) => {
-      if (!document.body.classList.contains("keyboard-open")) return;
-      if (!e.touches || e.touches.length === 0) return;
-      const currentY = e.touches[0].clientY;
-      const deltaY = currentY - touchStartY;
-      if (window.scrollY <= 0 && deltaY > 0) {
-        if (e.cancelable) e.preventDefault();
-      }
-    }, { passive: false });
 
     window.addEventListener("touchend", () => {
       userIsTouching = false;
-      updateFloatingBarPosition();
     }, { passive: true });
 
     window.addEventListener("touchcancel", () => {
       userIsTouching = false;
-      updateFloatingBarPosition();
     }, { passive: true });
 
     if (!window.visualViewport) return;
