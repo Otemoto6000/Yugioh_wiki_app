@@ -14,10 +14,12 @@
   let favoriteIds = [];
   let currentTab = "latest"; // "latest" | "history" | "favorites" | "search"
   let expandedCardIds = new Set();
+  let userIsTouching = false;
+  let suppressAutoScrollUntil = 0;
+  let pinRafId = null;
 
   // DOM要素
   const headerDateEl = document.getElementById("header-update-date");
-  const mainContentEl = document.querySelector(".main-content") || document.querySelector(".app-main");
   const cardListEl = document.getElementById("card-list");
   const statusMsgEl = document.getElementById("status-message");
 
@@ -37,25 +39,16 @@
     await loadCardsData();
   });
 
-  function setKeyboardLock(locked) {
-    if (locked) {
-      document.documentElement.classList.add("keyboard-open");
-      document.body.classList.add("keyboard-open");
-    } else {
-      document.documentElement.classList.remove("keyboard-open");
-      document.body.classList.remove("keyboard-open");
-    }
-  }
-
-  // PWAでキーボード表示中は外枠をロックし、.main-contentだけをスクロールさせることで検索バーを1ミリも動かさない
+  // キーボード表示中、検索バーを毎フレームキーボード直上にピタッと同期させる
   function updateFloatingBarPosition() {
     if (!bottomFloatingWrap) return;
     const vv = window.visualViewport;
     const isSearchOpen = searchBarOverlay && !searchBarOverlay.classList.contains("hidden");
 
     if (!vv || !isSearchOpen) {
-      setKeyboardLock(false);
+      document.body.classList.remove("keyboard-open");
       bottomFloatingWrap.style.transform = "";
+      stopPinLoop();
       return;
     }
 
@@ -63,42 +56,83 @@
     const isKeyboardVisible = (screenHeight - vv.height) > 100 || document.activeElement === searchInputEl;
 
     if (isKeyboardVisible) {
-      setKeyboardLock(true);
-      if (window.scrollY !== 0) {
-        window.scrollTo(0, 0);
-      }
+      document.body.classList.add("keyboard-open");
       const barHeight = bottomFloatingWrap.offsetHeight || 54;
-      const targetY = Math.max(8, vv.height - barHeight - 8);
+      const targetY = Math.max(8, vv.offsetTop + vv.height - barHeight - 8);
       bottomFloatingWrap.style.transform = `translate3d(0, ${Math.round(targetY)}px, 0)`;
     } else {
-      setKeyboardLock(false);
+      document.body.classList.remove("keyboard-open");
       bottomFloatingWrap.style.transform = "";
     }
   }
 
-  function setupViewportPinning() {
-    if (!window.visualViewport) return;
-    window.visualViewport.addEventListener("resize", updateFloatingBarPosition);
-    window.visualViewport.addEventListener("scroll", () => {
-      if (document.body.classList.contains("keyboard-open") && window.scrollY !== 0) {
-        window.scrollTo(0, 0);
+  function startPinLoop() {
+    if (pinRafId !== null) return;
+    const tick = () => {
+      const isSearchOpen = searchBarOverlay && !searchBarOverlay.classList.contains("hidden");
+      if (!isSearchOpen) {
+        pinRafId = null;
+        return;
       }
+      updateFloatingBarPosition();
+      pinRafId = requestAnimationFrame(tick);
+    };
+    pinRafId = requestAnimationFrame(tick);
+  }
+
+  function stopPinLoop() {
+    if (pinRafId !== null) {
+      cancelAnimationFrame(pinRafId);
+      pinRafId = null;
+    }
+  }
+
+  // iOSのfocus時自動スクロールだけを打ち消す（指で触っている最中は動かさない）
+  function resetFocusJumpIfNeeded() {
+    if (userIsTouching) return;
+    if (Date.now() > suppressAutoScrollUntil) return;
+    if (window.scrollY !== 0) {
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function setupViewportPinning() {
+    window.addEventListener("touchstart", () => {
+      userIsTouching = true;
+      suppressAutoScrollUntil = 0;
+      updateFloatingBarPosition();
+    }, { passive: true });
+
+    window.addEventListener("touchmove", () => {
+      updateFloatingBarPosition();
+    }, { passive: true });
+
+    window.addEventListener("touchend", () => {
+      userIsTouching = false;
+      updateFloatingBarPosition();
+    }, { passive: true });
+
+    window.addEventListener("touchcancel", () => {
+      userIsTouching = false;
+      updateFloatingBarPosition();
+    }, { passive: true });
+
+    if (!window.visualViewport) return;
+    window.visualViewport.addEventListener("resize", () => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    });
+    window.visualViewport.addEventListener("scroll", () => {
+      resetFocusJumpIfNeeded();
       updateFloatingBarPosition();
     });
     window.addEventListener("scroll", () => {
-      if (document.body.classList.contains("keyboard-open") && window.scrollY !== 0) {
-        window.scrollTo(0, 0);
+      if (document.body.classList.contains("keyboard-open")) {
+        resetFocusJumpIfNeeded();
         updateFloatingBarPosition();
       }
     }, { passive: true });
     window.addEventListener("resize", updateFloatingBarPosition);
-  }
-
-  function scrollListToTop() {
-    if (mainContentEl) {
-      mainContentEl.scrollTop = 0;
-    }
-    window.scrollTo(0, 0);
   }
 
   function loadStorage() {
@@ -183,10 +217,12 @@
   }
 
   function openSearchBar() {
+    suppressAutoScrollUntil = Date.now() + 550;
+    window.scrollTo(0, 0);
+
     if (floatingNavRow) floatingNavRow.classList.add("hidden");
     if (searchBarOverlay) searchBarOverlay.classList.remove("hidden");
-    setKeyboardLock(true);
-    scrollListToTop();
+    startPinLoop();
 
     if (searchInputEl) {
       searchInputEl.focus({ preventScroll: true });
@@ -196,13 +232,27 @@
       }
     }
     updateFloatingBarPosition();
-    requestAnimationFrame(updateFloatingBarPosition);
-    setTimeout(updateFloatingBarPosition, 80);
-    setTimeout(updateFloatingBarPosition, 250);
-    setTimeout(updateFloatingBarPosition, 450);
+    requestAnimationFrame(() => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    });
+    setTimeout(() => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    }, 80);
+    setTimeout(() => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    }, 250);
+    setTimeout(() => {
+      resetFocusJumpIfNeeded();
+      updateFloatingBarPosition();
+    }, 450);
   }
 
   function closeSearchBar() {
+    suppressAutoScrollUntil = 0;
+    stopPinLoop();
     if (searchInputEl) {
       searchInputEl.value = "";
       searchInputEl.blur();
@@ -210,7 +260,7 @@
     updateSearchClearVisibility();
     if (searchBarOverlay) searchBarOverlay.classList.add("hidden");
     if (floatingNavRow) floatingNavRow.classList.remove("hidden");
-    setKeyboardLock(false);
+    document.body.classList.remove("keyboard-open");
     if (bottomFloatingWrap) {
       bottomFloatingWrap.style.transform = "";
     }
@@ -219,7 +269,6 @@
       updateActiveTabUI();
       renderCurrentView();
     }
-    scrollListToTop();
   }
 
   function setupEventListeners() {
@@ -253,19 +302,28 @@
     // 検索入力
     if (searchInputEl) {
       searchInputEl.addEventListener("focus", () => {
-        setKeyboardLock(true);
+        suppressAutoScrollUntil = Date.now() + 500;
+        window.scrollTo(0, 0);
+        startPinLoop();
         updateFloatingBarPosition();
-        requestAnimationFrame(updateFloatingBarPosition);
-        setTimeout(updateFloatingBarPosition, 120);
-        setTimeout(updateFloatingBarPosition, 300);
+        requestAnimationFrame(() => {
+          resetFocusJumpIfNeeded();
+          updateFloatingBarPosition();
+        });
+        setTimeout(() => {
+          resetFocusJumpIfNeeded();
+          updateFloatingBarPosition();
+        }, 120);
+        setTimeout(() => {
+          resetFocusJumpIfNeeded();
+          updateFloatingBarPosition();
+        }, 300);
       });
 
       searchInputEl.addEventListener("blur", () => {
+        suppressAutoScrollUntil = 0;
         setTimeout(() => {
-          setKeyboardLock(false);
-          if (bottomFloatingWrap) {
-            bottomFloatingWrap.style.transform = "";
-          }
+          updateFloatingBarPosition();
         }, 100);
       });
 
@@ -278,9 +336,10 @@
           currentTab = "latest";
         }
         renderCurrentView();
-        scrollListToTop();
+        window.scrollTo(0, 0);
         updateFloatingBarPosition();
         requestAnimationFrame(updateFloatingBarPosition);
+        setTimeout(updateFloatingBarPosition, 30);
       });
 
       searchInputEl.addEventListener("keydown", (e) => {
@@ -298,8 +357,9 @@
         updateSearchClearVisibility();
         currentTab = "latest";
         renderCurrentView();
+        suppressAutoScrollUntil = Date.now() + 400;
         searchInputEl.focus({ preventScroll: true });
-        scrollListToTop();
+        window.scrollTo(0, 0);
         updateFloatingBarPosition();
         requestAnimationFrame(updateFloatingBarPosition);
       });
