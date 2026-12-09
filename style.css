@@ -45,30 +45,22 @@ body {
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
 }
 
-.header-inner {
+.header-inner,
+.header-update-date {
   max-width: 680px;
   margin: 0 auto;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
 }
 
-.app-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--text-main);
-}
-
+.header-update-date,
 .update-date {
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-sub);
   white-space: nowrap;
 }
 
 /* メイン領域 */
+.main-content,
 .app-main {
   max-width: 680px;
   margin: 0 auto;
@@ -415,7 +407,8 @@ body.keyboard-open .bottom-floating-wrap {
   transition: all 0.15s ease;
 }
 
-.nav-tab-btn svg {
+.nav-tab-btn svg,
+.nav-svg {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
@@ -444,7 +437,8 @@ body.keyboard-open .bottom-floating-wrap {
   flex-shrink: 0;
 }
 
-.search-circle-btn svg {
+.search-circle-btn svg,
+.search-svg {
   width: 22px;
   height: 22px;
   flex-shrink: 0;
@@ -454,11 +448,21 @@ body.keyboard-open .bottom-floating-wrap {
   transform: scale(0.95);
 }
 
-/* 検索バー展開時 */
+/* 検索バー展開時（ピル型入力ボックス + 右端丸型閉じるボタン） */
 .search-bar-overlay {
   pointer-events: auto;
   max-width: 680px;
   margin: 0 auto;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.search-pill-box {
+  flex: 1;
+  min-width: 0;
   height: 54px;
   background: rgba(34, 39, 45, 0.97);
   backdrop-filter: blur(14px);
@@ -468,24 +472,23 @@ body.keyboard-open .bottom-floating-wrap {
   box-shadow: var(--shadow-float);
   display: flex;
   align-items: center;
-  padding: 0 10px 0 16px;
+  padding: 0 12px 0 16px;
   gap: 8px;
-  overflow: hidden;
 }
 
-.search-bar-overlay svg,
-.search-bar-icon svg,
-.search-overlay-icon {
-  width: 18px !important;
-  height: 18px !important;
-  flex-shrink: 0;
-  color: var(--text-sub);
-}
-
-.search-bar-icon {
-  color: var(--text-sub);
-  display: inline-flex;
+.search-pill-icon {
+  display: flex;
   align-items: center;
+  justify-content: center;
+  color: var(--text-sub);
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.search-pill-svg {
+  display: block;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
 }
 
@@ -505,24 +508,45 @@ body.keyboard-open .bottom-floating-wrap {
   font-size: 14px;
 }
 
-.search-clear-btn,
-.search-close-btn {
-  width: 32px;
-  height: 32px;
+.search-clear-btn {
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 50%;
   background: #2c333a;
   color: var(--text-sub);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+  padding: 0;
+  line-height: 1;
 }
 
-.search-close-btn {
-  background: #4b5563;
-  color: #ffffff;
+.search-close-circle {
+  width: 54px;
+  height: 54px;
+  border: 1px solid rgba(75, 85, 99, 0.95);
+  border-radius: 50%;
+  background: rgba(34, 39, 45, 0.97);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-float);
+  color: var(--text-main);
+  font-size: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  line-height: 1;
+}
+
+.search-close-circle:active {
+  transform: scale(0.95);
 }
