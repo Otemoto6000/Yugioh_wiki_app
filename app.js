@@ -16,6 +16,7 @@
   let expandedCardIds = new Set();
   let userIsTouching = false;
   let suppressAutoScrollUntil = 0;
+  let pinRafId = null;
 
   // DOM要素
   const headerDateEl = document.getElementById("header-update-date");
@@ -38,7 +39,7 @@
     await loadCardsData();
   });
 
-  // キーボード表示中も検索バーをキーボード直上に固定しつつ、指でのスクロールは妨げない
+  // キーボード表示中、検索バーを毎フレームキーボード直上にピタッと同期させる
   function updateFloatingBarPosition() {
     if (!bottomFloatingWrap) return;
     const vv = window.visualViewport;
@@ -47,6 +48,7 @@
     if (!vv || !isSearchOpen) {
       document.body.classList.remove("keyboard-open");
       bottomFloatingWrap.style.transform = "";
+      stopPinLoop();
       return;
     }
 
@@ -64,6 +66,27 @@
     }
   }
 
+  function startPinLoop() {
+    if (pinRafId !== null) return;
+    const tick = () => {
+      const isSearchOpen = searchBarOverlay && !searchBarOverlay.classList.contains("hidden");
+      if (!isSearchOpen) {
+        pinRafId = null;
+        return;
+      }
+      updateFloatingBarPosition();
+      pinRafId = requestAnimationFrame(tick);
+    };
+    pinRafId = requestAnimationFrame(tick);
+  }
+
+  function stopPinLoop() {
+    if (pinRafId !== null) {
+      cancelAnimationFrame(pinRafId);
+      pinRafId = null;
+    }
+  }
+
   // iOSのfocus時自動スクロールだけを打ち消す（指で触っている最中は動かさない）
   function resetFocusJumpIfNeeded() {
     if (userIsTouching) return;
@@ -77,14 +100,21 @@
     window.addEventListener("touchstart", () => {
       userIsTouching = true;
       suppressAutoScrollUntil = 0;
+      updateFloatingBarPosition();
+    }, { passive: true });
+
+    window.addEventListener("touchmove", () => {
+      updateFloatingBarPosition();
     }, { passive: true });
 
     window.addEventListener("touchend", () => {
       userIsTouching = false;
+      updateFloatingBarPosition();
     }, { passive: true });
 
     window.addEventListener("touchcancel", () => {
       userIsTouching = false;
+      updateFloatingBarPosition();
     }, { passive: true });
 
     if (!window.visualViewport) return;
@@ -192,6 +222,8 @@
 
     if (floatingNavRow) floatingNavRow.classList.add("hidden");
     if (searchBarOverlay) searchBarOverlay.classList.remove("hidden");
+    startPinLoop();
+
     if (searchInputEl) {
       searchInputEl.focus({ preventScroll: true });
       if (searchInputEl.value.trim().length > 0) {
@@ -220,6 +252,7 @@
 
   function closeSearchBar() {
     suppressAutoScrollUntil = 0;
+    stopPinLoop();
     if (searchInputEl) {
       searchInputEl.value = "";
       searchInputEl.blur();
@@ -271,6 +304,7 @@
       searchInputEl.addEventListener("focus", () => {
         suppressAutoScrollUntil = Date.now() + 500;
         window.scrollTo(0, 0);
+        startPinLoop();
         updateFloatingBarPosition();
         requestAnimationFrame(() => {
           resetFocusJumpIfNeeded();
@@ -289,10 +323,7 @@
       searchInputEl.addEventListener("blur", () => {
         suppressAutoScrollUntil = 0;
         setTimeout(() => {
-          document.body.classList.remove("keyboard-open");
-          if (bottomFloatingWrap) {
-            bottomFloatingWrap.style.transform = "";
-          }
+          updateFloatingBarPosition();
         }, 100);
       });
 
