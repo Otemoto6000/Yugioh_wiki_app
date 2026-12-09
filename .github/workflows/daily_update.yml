@@ -2,8 +2,8 @@ name: Daily Card List Update
 
 on:
   schedule:
-    # 毎日 日本時間の朝6:00（UTC 21:00）に自動実行
-    - cron: '0 21 * * *'
+    # 毎週土曜日 日本時間 6:26（UTC 毎週金曜日 21:26）に自動実行
+    - cron: '26 21 * * 5'
   # GitHubの画面から手動でもすぐ実行できるようにするボタンを追加
   workflow_dispatch:
 
