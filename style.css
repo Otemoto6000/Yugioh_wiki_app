@@ -67,6 +67,15 @@ body {
   padding: 12px 12px calc(104px + env(safe-area-inset-bottom));
 }
 
+/* PWAでキーボード表示中：bodyは固定せず、メイン領域だけ高さを絞って内部スクロールさせる */
+body.keyboard-open .main-content,
+body.keyboard-open .app-main {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding-bottom: 84px;
+}
+
 .status-message {
   text-align: center;
   padding: 40px 16px;
